@@ -77,7 +77,7 @@ int libvsmbr_error_sprint(
  */
 int libvsmbr_error_backtrace_fprint(
      libvsmbr_error_t *error,
-      FILE *stream )
+     FILE *stream )
 {
 	int print_count = 0;
 
