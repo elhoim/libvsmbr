@@ -1017,7 +1017,7 @@ int info_handle_partitions_fprint(
 		 error,
 		 LIBCERROR_ERROR_DOMAIN_RUNTIME,
 		 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
-		 "%s: unable to retrieve disk_ dentity.",
+		 "%s: unable to retrieve disk identity.",
 		 function );
 
 		goto on_error;
