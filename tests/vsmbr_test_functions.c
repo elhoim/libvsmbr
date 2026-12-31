@@ -20,7 +20,9 @@
  */
 
 #include <common.h>
+#include <byte_stream.h>
 #include <file_stream.h>
+#include <memory.h>
 #include <narrow_string.h>
 #include <system_string.h>
 #include <types.h>
@@ -558,5 +560,220 @@ int vsmbr_test_close_file_io_handle(
 		result = -1;
 	}
 	return( result );
+}
+
+/* Creates a synthetic MBR image file with primary and extended partitions
+ * Returns 1 if successful or -1 on error
+ */
+int vsmbr_test_create_synthetic_mbr_file(
+     const system_character_t *filename,
+     libcerror_error_t **error )
+{
+	uint8_t *image_data   = NULL;
+	FILE *file_stream     = NULL;
+	static char *function = "vsmbr_test_create_synthetic_mbr_file";
+	size_t image_size     = 32 * 512;
+	size_t write_count    = 0;
+
+	if( filename == NULL )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
+		 LIBCERROR_ARGUMENT_ERROR_INVALID_VALUE,
+		 "%s: invalid filename.",
+		 function );
+
+		return( -1 );
+	}
+	image_data = (uint8_t *) memory_allocate(
+	                          image_size );
+
+	if( image_data == NULL )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_MEMORY,
+		 LIBCERROR_MEMORY_ERROR_INSUFFICIENT,
+		 "%s: unable to create image data.",
+		 function );
+
+		goto on_error;
+	}
+	if( memory_set(
+	     image_data,
+	     0,
+	     image_size ) == NULL )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_MEMORY,
+		 LIBCERROR_MEMORY_ERROR_SET_FAILED,
+		 "%s: unable to clear image data.",
+		 function );
+
+		goto on_error;
+	}
+	/* Master Boot Record (sector 0)
+	 * Disk identity: 0x11223344
+	 */
+	byte_stream_copy_from_uint32_little_endian(
+	 &( image_data[ 440 ] ),
+	 0x11223344UL );
+
+	/* Primary partition 1: Linux (0x83), LBA 1, 8 sectors
+	 */
+	image_data[ 446 ] = 0x80;
+	image_data[ 450 ] = 0x83;
+
+	byte_stream_copy_from_uint32_little_endian(
+	 &( image_data[ 454 ] ),
+	 1 );
+	byte_stream_copy_from_uint32_little_endian(
+	 &( image_data[ 458 ] ),
+	 8 );
+
+	/* Extended partition 2: Extended CHS (0x05), LBA 10, 22 sectors
+	 */
+	image_data[ 466 ] = 0x05;
+
+	byte_stream_copy_from_uint32_little_endian(
+	 &( image_data[ 470 ] ),
+	 10 );
+	byte_stream_copy_from_uint32_little_endian(
+	 &( image_data[ 474 ] ),
+	 22 );
+
+	image_data[ 510 ] = 0x55;
+	image_data[ 511 ] = 0xaa;
+
+	/* Extended Boot Record 1 (sector 10, offset 5120)
+	 * Logical partition 1: NTFS (0x07), relative LBA 1, 4 sectors
+	 */
+	image_data[ 5120 + 450 ] = 0x07;
+
+	byte_stream_copy_from_uint32_little_endian(
+	 &( image_data[ 5120 + 454 ] ),
+	 1 );
+	byte_stream_copy_from_uint32_little_endian(
+	 &( image_data[ 5120 + 458 ] ),
+	 4 );
+
+	/* Next Extended Boot Record: Extended CHS (0x05), relative LBA 5 (sector 15), 17 sectors
+	 */
+	image_data[ 5120 + 466 ] = 0x05;
+
+	byte_stream_copy_from_uint32_little_endian(
+	 &( image_data[ 5120 + 470 ] ),
+	 5 );
+	byte_stream_copy_from_uint32_little_endian(
+	 &( image_data[ 5120 + 474 ] ),
+	 17 );
+
+	image_data[ 5120 + 510 ] = 0x55;
+	image_data[ 5120 + 511 ] = 0xaa;
+
+	/* Extended Boot Record 2 (sector 15, offset 7680)
+	 * Logical partition 2: Linux (0x83), relative LBA 1, 16 sectors (8192 bytes)
+	 */
+	image_data[ 7680 + 450 ] = 0x83;
+
+	byte_stream_copy_from_uint32_little_endian(
+	 &( image_data[ 7680 + 454 ] ),
+	 1 );
+	byte_stream_copy_from_uint32_little_endian(
+	 &( image_data[ 7680 + 458 ] ),
+	 16 );
+
+	image_data[ 7680 + 510 ] = 0x55;
+	image_data[ 7680 + 511 ] = 0xaa;
+
+#if defined( HAVE_WIDE_SYSTEM_CHARACTER )
+	file_stream = file_stream_open_wide(
+	               filename,
+	               _SYSTEM_STRING( "wb" ) );
+#else
+	file_stream = file_stream_open(
+	               filename,
+	               FILE_STREAM_BINARY_OPEN_WRITE );
+#endif
+	if( file_stream == NULL )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_IO,
+		 LIBCERROR_IO_ERROR_OPEN_FAILED,
+		 "%s: unable to open file.",
+		 function );
+
+		goto on_error;
+	}
+	write_count = file_stream_write(
+	               file_stream,
+	               image_data,
+	               image_size );
+
+	if( file_stream_close(
+	     file_stream ) != 0 )
+	{
+		file_stream = NULL;
+
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_IO,
+		 LIBCERROR_IO_ERROR_CLOSE_FAILED,
+		 "%s: unable to close file.",
+		 function );
+
+		goto on_error;
+	}
+	file_stream = NULL;
+
+	if( write_count != image_size )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_IO,
+		 LIBCERROR_IO_ERROR_WRITE_FAILED,
+		 "%s: unable to write image data.",
+		 function );
+
+		goto on_error;
+	}
+	memory_free(
+	 image_data );
+
+	return( 1 );
+
+on_error:
+	if( file_stream != NULL )
+	{
+		file_stream_close(
+		 file_stream );
+	}
+	if( image_data != NULL )
+	{
+		memory_free(
+		 image_data );
+	}
+	return( -1 );
+}
+
+/* Removes a temporary test file
+ */
+void vsmbr_test_remove_file(
+      const system_character_t *filename )
+{
+	if( filename == NULL )
+	{
+		return;
+	}
+#if defined( HAVE_WIDE_SYSTEM_CHARACTER )
+	_wremove(
+	 filename );
+#else
+	remove(
+	 filename );
+#endif
 }
 

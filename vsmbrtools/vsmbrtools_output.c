@@ -128,10 +128,10 @@ void vsmbrtools_output_version_fprint(
 	{
 		return;
 	}
-        fprintf(
+	fprintf(
 	 stream,
 	 "%s %s\n\n",
-         program,
+	 program,
 	 LIBVSMBR_VERSION_STRING );
 }
 
@@ -149,10 +149,10 @@ void vsmbrtools_output_version_detailed_fprint(
 	{
 		return;
 	}
-        fprintf(
+	fprintf(
 	 stream,
 	 "%s %s (libvsmbr %s",
-         program,
+	 program,
 	 LIBVSMBR_VERSION_STRING,
 	 LIBVSMBR_VERSION_STRING );
 
@@ -166,7 +166,7 @@ void vsmbrtools_output_version_detailed_fprint(
 	 ", libbfio %s",
 	 LIBBFIO_VERSION_STRING );
 
-        fprintf(
+	fprintf(
 	 stream,
 	 ")\n\n" );
 }

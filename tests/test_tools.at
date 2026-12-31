@@ -240,7 +240,7 @@ SETUP_HELPER_FUNCTIONS
 
 RUN_TEST_BINARIES(
   [SKIP_TOOLS_TESTS],
-  [tools_info_handle tools_output tools_signal])
+  [tools_getopt tools_info_handle tools_output tools_signal])
 
 RUN_TEST_VSMBRTOOL_AND_COMPARE_STDOUT(
   [vsmbrinfo],
@@ -347,3 +347,63 @@ m4_foreach_w(
     [ignore])
 
   AT_CLEANUP])
+
+AT_SETUP([vsmbrinfo with boot_record.1])
+
+AT_SKIP_IF(
+  [test -n "${SKIP_TOOLS_TESTS}" || test -n "${SKIP_TOOLS_END_TO_END_TESTS}"])
+
+TEST_FILE=`ath_fn_resolve_test_file "$abs_srcdir/data/boot_record.1"`
+
+AT_CHECK(
+  [ath_fn_run_vsmbrtools_binary vsmbrinfo "${TEST_FILE}" > /dev/null 2> /dev/null],
+  [0],
+  [ignore],
+  [ignore])
+
+AT_CLEANUP
+
+AT_SETUP([vsmbrinfo with bytes per sector option and boot_record.1])
+
+AT_SKIP_IF(
+  [test -n "${SKIP_TOOLS_TESTS}" || test -n "${SKIP_TOOLS_END_TO_END_TESTS}"])
+
+TEST_FILE=`ath_fn_resolve_test_file "$abs_srcdir/data/boot_record.1"`
+
+AT_CHECK(
+  [ath_fn_run_vsmbrtools_binary vsmbrinfo -b 512 "${TEST_FILE}" > /dev/null 2> /dev/null],
+  [0],
+  [ignore],
+  [ignore])
+
+AT_CLEANUP
+
+AT_SETUP([vsmbrinfo with invalid bytes per sector option and boot_record.1])
+
+AT_SKIP_IF(
+  [test -n "${SKIP_TOOLS_TESTS}" || test -n "${SKIP_TOOLS_END_TO_END_TESTS}"])
+
+TEST_FILE=`ath_fn_resolve_test_file "$abs_srcdir/data/boot_record.1"`
+
+AT_CHECK(
+  [ath_fn_run_vsmbrtools_binary vsmbrinfo -b 128 "${TEST_FILE}" > /dev/null 2> /dev/null],
+  [1],
+  [ignore],
+  [ignore])
+
+AT_CLEANUP
+
+AT_SETUP([vsmbrinfo with verbose option and boot_record.1])
+
+AT_SKIP_IF(
+  [test -n "${SKIP_TOOLS_TESTS}" || test -n "${SKIP_TOOLS_END_TO_END_TESTS}"])
+
+TEST_FILE=`ath_fn_resolve_test_file "$abs_srcdir/data/boot_record.1"`
+
+AT_CHECK(
+  [ath_fn_run_vsmbrtools_binary vsmbrinfo -v "${TEST_FILE}" > /dev/null 2> /dev/null],
+  [0],
+  [ignore],
+  [ignore])
+
+AT_CLEANUP

@@ -243,11 +243,11 @@ int libvsmbr_sector_data_read_file_io_handle(
 	}
 #endif
 	read_count = libbfio_handle_read_buffer_at_offset(
-		      file_io_handle,
-		      sector_data->data,
-		      sector_data->data_size,
-		      sector_offset,
-		      error );
+	              file_io_handle,
+	              sector_data->data,
+	              sector_data->data_size,
+	              sector_offset,
+	              error );
 
 	if( read_count != (ssize_t) sector_data->data_size )
 	{
@@ -297,10 +297,10 @@ int libvsmbr_partition_read_element_data(
 	libvsmbr_sector_data_t *sector_data = NULL;
 	static char *function               = "libvsmbr_partition_read_element_data";
 
-	LIBVSMBR_UNREFERENCED_PARAMETER( data_handle );
-	LIBVSMBR_UNREFERENCED_PARAMETER( element_data_file_index );
-	LIBVSMBR_UNREFERENCED_PARAMETER( element_data_flags );
-	LIBVSMBR_UNREFERENCED_PARAMETER( read_flags );
+	LIBVSMBR_UNREFERENCED_PARAMETER( data_handle )
+	LIBVSMBR_UNREFERENCED_PARAMETER( element_data_file_index )
+	LIBVSMBR_UNREFERENCED_PARAMETER( element_data_flags )
+	LIBVSMBR_UNREFERENCED_PARAMETER( read_flags )
 
 	if( element_data_size > (size64_t) SSIZE_MAX )
 	{
@@ -330,7 +330,7 @@ int libvsmbr_partition_read_element_data(
 	if( libvsmbr_sector_data_read_file_io_handle(
 	     sector_data,
 	     file_io_handle,
-             element_data_offset,
+	     element_data_offset,
 	     error ) != 1 )
 	{
 		libcerror_error_set(

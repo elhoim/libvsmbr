@@ -21,6 +21,7 @@
 
 #include <common.h>
 #include <file_stream.h>
+#include <memory.h>
 #include <types.h>
 
 #if defined( HAVE_STDLIB_H ) || defined( WINAPI )
@@ -50,7 +51,7 @@ int vsmbr_test_sector_data_initialize(
 	int result                          = 0;
 
 #if defined( HAVE_VSMBR_TEST_MEMORY )
-	int number_of_malloc_fail_tests     = 1;
+	int number_of_malloc_fail_tests     = 2;
 	int number_of_memset_fail_tests     = 1;
 	int test_number                     = 0;
 #endif
@@ -279,8 +280,9 @@ on_error:
 int vsmbr_test_sector_data_free(
      void )
 {
-	libcerror_error_t *error = NULL;
-	int result               = 0;
+	libcerror_error_t *error            = NULL;
+	libvsmbr_sector_data_t *sector_data = NULL;
+	int result                          = 0;
 
 	/* Test error cases
 	 */
@@ -300,6 +302,58 @@ int vsmbr_test_sector_data_free(
 	libcerror_error_free(
 	 &error );
 
+#if defined( HAVE_VSMBR_TEST_MEMORY )
+
+	/* Test libvsmbr_sector_data_free with memset failing
+	 */
+	result = libvsmbr_sector_data_initialize(
+	          &sector_data,
+	          512,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NOT_NULL(
+	 "sector_data",
+	 sector_data );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	vsmbr_test_memset_attempts_before_fail = 0;
+
+	result = libvsmbr_sector_data_free(
+	          &sector_data,
+	          &error );
+
+	if( vsmbr_test_memset_attempts_before_fail != -1 )
+	{
+		vsmbr_test_memset_attempts_before_fail = -1;
+	}
+	else
+	{
+		VSMBR_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		VSMBR_TEST_ASSERT_IS_NULL(
+		 "sector_data",
+		 sector_data );
+
+		VSMBR_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+#endif /* defined( HAVE_VSMBR_TEST_MEMORY ) */
+
 	return( 1 );
 
 on_error:
@@ -307,6 +361,12 @@ on_error:
 	{
 		libcerror_error_free(
 		 &error );
+	}
+	if( sector_data != NULL )
+	{
+		libvsmbr_sector_data_free(
+		 &sector_data,
+		 NULL );
 	}
 	return( 0 );
 }
@@ -322,10 +382,21 @@ int vsmbr_test_sector_data_read_file_io_handle(
 	libbfio_handle_t *file_io_handle    = NULL;
 	libcerror_error_t *error            = NULL;
 	libvsmbr_sector_data_t *sector_data = NULL;
+	uint8_t *saved_data                 = NULL;
+	void *memset_result                 = NULL;
 	int result                          = 0;
 
 	/* Initialize test
 	 */
+	memset_result = memory_set(
+	                 test_data,
+	                 0x5a,
+	                 sizeof( test_data ) );
+
+	VSMBR_TEST_ASSERT_IS_NOT_NULL(
+	 "memset_result",
+	 memset_result );
+
 	result = libvsmbr_sector_data_initialize(
 	          &sector_data,
 	          512,
@@ -365,6 +436,23 @@ int vsmbr_test_sector_data_read_file_io_handle(
 	 "error",
 	 error );
 
+	/* Test regular cases
+	 */
+	result = libvsmbr_sector_data_read_file_io_handle(
+	          sector_data,
+	          file_io_handle,
+	          0,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
 	/* Test error cases
 	 */
 	result = libvsmbr_sector_data_read_file_io_handle(
@@ -372,6 +460,51 @@ int vsmbr_test_sector_data_read_file_io_handle(
 	          file_io_handle,
 	          0,
 	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSMBR_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	saved_data        = sector_data->data;
+	sector_data->data = NULL;
+
+	result = libvsmbr_sector_data_read_file_io_handle(
+	          sector_data,
+	          file_io_handle,
+	          0,
+	          &error );
+
+	sector_data->data = saved_data;
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSMBR_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	sector_data->data_size = 0;
+
+	result = libvsmbr_sector_data_read_file_io_handle(
+	          sector_data,
+	          file_io_handle,
+	          0,
+	          &error );
+
+	sector_data->data_size = 512;
 
 	VSMBR_TEST_ASSERT_EQUAL_INT(
 	 "result",
@@ -436,7 +569,57 @@ int vsmbr_test_sector_data_read_file_io_handle(
 	 "error",
 	 error );
 
-/* TODO test data too small */
+	/* Test data too small
+	 */
+	result = vsmbr_test_open_file_io_handle(
+	          &file_io_handle,
+	          test_data,
+	          128,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NOT_NULL(
+	 "file_io_handle",
+	 file_io_handle );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libvsmbr_sector_data_read_file_io_handle(
+	          sector_data,
+	          file_io_handle,
+	          0,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSMBR_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = vsmbr_test_close_file_io_handle(
+	          &file_io_handle,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
 
 	/* Clean up
 	 */
@@ -480,6 +663,183 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the libvsmbr_partition_read_element_data function
+ * Returns 1 if successful or 0 if not
+ */
+int vsmbr_test_partition_read_element_data(
+     void )
+{
+	uint8_t test_data[ 512 ];
+
+	libbfio_handle_t *file_io_handle = NULL;
+	libcerror_error_t *error         = NULL;
+	void *memset_result              = NULL;
+	int result                       = 0;
+
+	/* Initialize test
+	 */
+	memset_result = memory_set(
+	                 test_data,
+	                 0x5a,
+	                 sizeof( test_data ) );
+
+	VSMBR_TEST_ASSERT_IS_NOT_NULL(
+	 "memset_result",
+	 memset_result );
+
+	result = vsmbr_test_open_file_io_handle(
+	          &file_io_handle,
+	          test_data,
+	          512,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NOT_NULL(
+	 "file_io_handle",
+	 file_io_handle );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	/* Test error cases
+	 */
+	result = libvsmbr_partition_read_element_data(
+	          NULL,
+	          file_io_handle,
+	          NULL,
+	          NULL,
+	          0,
+	          0,
+	          0,
+	          (size64_t) SSIZE_MAX + 1,
+	          0,
+	          0,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSMBR_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libvsmbr_partition_read_element_data(
+	          NULL,
+	          file_io_handle,
+	          NULL,
+	          NULL,
+	          0,
+	          0,
+	          0,
+	          0,
+	          0,
+	          0,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSMBR_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libvsmbr_partition_read_element_data(
+	          NULL,
+	          NULL,
+	          NULL,
+	          NULL,
+	          0,
+	          0,
+	          0,
+	          512,
+	          0,
+	          0,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSMBR_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libvsmbr_partition_read_element_data(
+	          NULL,
+	          file_io_handle,
+	          NULL,
+	          NULL,
+	          0,
+	          0,
+	          0,
+	          512,
+	          0,
+	          0,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSMBR_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Clean up
+	 */
+	result = vsmbr_test_close_file_io_handle(
+	          &file_io_handle,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	return( 0 );
+}
+
 #endif /* defined( __GNUC__ ) && !defined( LIBVSMBR_DLL_IMPORT ) */
 
 /* The main program
@@ -510,6 +870,10 @@ int main(
 	VSMBR_TEST_RUN(
 	 "libvsmbr_sector_data_read_file_io_handle",
 	 vsmbr_test_sector_data_read_file_io_handle );
+
+	VSMBR_TEST_RUN(
+	 "libvsmbr_partition_read_element_data",
+	 vsmbr_test_partition_read_element_data );
 
 #endif /* defined( __GNUC__ ) && !defined( LIBVSMBR_DLL_IMPORT ) */
 

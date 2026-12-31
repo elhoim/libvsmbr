@@ -27,6 +27,7 @@
 #include <stdlib.h>
 #endif
 
+#include "vsmbr_test_function_hooks.h"
 #include "vsmbr_test_libcerror.h"
 #include "vsmbr_test_libvsmbr.h"
 #include "vsmbr_test_macros.h"
@@ -70,9 +71,60 @@ int vsmbr_test_notify_set_stream(
 	 "error",
 	 error );
 
+#if defined( HAVE_VSMBR_TEST_FUNCTION_HOOKS )
 	/* Test error cases
 	 */
-/* TODO test libcnotify_stream_set failure */
+	result = libvsmbr_notify_stream_open(
+	          "notify_stream.log",
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	vsmbr_test_fclose_attempts_before_fail = 0;
+
+	result = libvsmbr_notify_set_stream(
+	          NULL,
+	          &error );
+
+	if( vsmbr_test_fclose_attempts_before_fail != -1 )
+	{
+		vsmbr_test_fclose_attempts_before_fail = -1;
+	}
+	else
+	{
+		VSMBR_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		VSMBR_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	/* Close the stream left open by the failed close attempt
+	 */
+	result = libvsmbr_notify_stream_close(
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+#endif /* defined( HAVE_VSMBR_TEST_FUNCTION_HOOKS ) */
 
 	return( 1 );
 
@@ -175,9 +227,59 @@ int vsmbr_test_notify_stream_close(
 	 "error",
 	 error );
 
+#if defined( HAVE_VSMBR_TEST_FUNCTION_HOOKS )
 	/* Test error cases
 	 */
-/* TODO test libcnotify_stream_close failure */
+	result = libvsmbr_notify_stream_open(
+	          "notify_stream.log",
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	vsmbr_test_fclose_attempts_before_fail = 0;
+
+	result = libvsmbr_notify_stream_close(
+	          &error );
+
+	if( vsmbr_test_fclose_attempts_before_fail != -1 )
+	{
+		vsmbr_test_fclose_attempts_before_fail = -1;
+	}
+	else
+	{
+		VSMBR_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		VSMBR_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	/* Close the stream left open by the failed close attempt
+	 */
+	result = libvsmbr_notify_stream_close(
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+#endif /* defined( HAVE_VSMBR_TEST_FUNCTION_HOOKS ) */
 
 	return( 1 );
 

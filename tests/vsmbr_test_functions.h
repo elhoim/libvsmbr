@@ -58,6 +58,13 @@ int vsmbr_test_close_file_io_handle(
      libbfio_handle_t **file_io_handle,
      libcerror_error_t **error );
 
+int vsmbr_test_create_synthetic_mbr_file(
+     const system_character_t *filename,
+     libcerror_error_t **error );
+
+void vsmbr_test_remove_file(
+      const system_character_t *filename );
+
 #if defined( __cplusplus )
 }
 #endif

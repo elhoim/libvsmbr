@@ -969,7 +969,7 @@ PyObject *pyvsmbr_partition_seek_offset(
 
 	Py_END_ALLOW_THREADS
 
- 	if( offset == -1 )
+	if( offset == -1 )
 	{
 		pyvsmbr_error_raise(
 		 error,

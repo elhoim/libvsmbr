@@ -28,10 +28,18 @@
 #include <errno.h>
 
 #if defined( HAVE_GNU_DL_DLSYM ) && defined( __GNUC__ )
+#if !defined( __USE_GNU )
 #define __USE_GNU
-#include <dlfcn.h>
-#undef __USE_GNU
+#define VSMBR_TEST_DEFINITION_GNU
 #endif
+
+#include <dlfcn.h>
+
+#if defined( VSMBR_TEST_DEFINITION_GNU )
+#undef __USE_GNU
+#undef VSMBR_TEST_DEFINITION_GNU
+#endif
+#endif /* defined( HAVE_GNU_DL_DLSYM ) && defined( __GNUC__ ) */
 
 #include "vsmbr_test_rwlock.h"
 
@@ -56,8 +64,8 @@ int pthread_rwlock_init(
 	if( vsmbr_test_real_pthread_rwlock_init == NULL )
 	{
 		vsmbr_test_real_pthread_rwlock_init = dlsym(
-		                                                        RTLD_NEXT,
-		                                                        "pthread_rwlock_init" );
+		                                       RTLD_NEXT,
+		                                       "pthread_rwlock_init" );
 
 		if( vsmbr_test_real_pthread_rwlock_init == NULL )
 		{
@@ -97,8 +105,8 @@ int pthread_rwlock_destroy(
 	if( vsmbr_test_real_pthread_rwlock_destroy == NULL )
 	{
 		vsmbr_test_real_pthread_rwlock_destroy = dlsym(
-		                                                           RTLD_NEXT,
-		                                                           "pthread_rwlock_destroy" );
+		                                          RTLD_NEXT,
+		                                          "pthread_rwlock_destroy" );
 
 		if( vsmbr_test_real_pthread_rwlock_destroy == NULL )
 		{
@@ -135,8 +143,8 @@ int pthread_rwlock_rdlock(
 	if( vsmbr_test_real_pthread_rwlock_rdlock == NULL )
 	{
 		vsmbr_test_real_pthread_rwlock_rdlock = dlsym(
-		                                                          RTLD_NEXT,
-		                                                          "pthread_rwlock_rdlock" );
+		                                         RTLD_NEXT,
+		                                         "pthread_rwlock_rdlock" );
 
 		if( vsmbr_test_real_pthread_rwlock_rdlock == NULL )
 		{
@@ -173,8 +181,8 @@ int pthread_rwlock_wrlock(
 	if( vsmbr_test_real_pthread_rwlock_wrlock == NULL )
 	{
 		vsmbr_test_real_pthread_rwlock_wrlock = dlsym(
-		                                                          RTLD_NEXT,
-		                                                          "pthread_rwlock_wrlock" );
+		                                         RTLD_NEXT,
+		                                         "pthread_rwlock_wrlock" );
 
 		if( vsmbr_test_real_pthread_rwlock_wrlock == NULL )
 		{
@@ -213,8 +221,8 @@ int pthread_rwlock_unlock(
 	if( vsmbr_test_real_pthread_rwlock_unlock == NULL )
 	{
 		vsmbr_test_real_pthread_rwlock_unlock = dlsym(
-		                                                          RTLD_NEXT,
-		                                                          "pthread_rwlock_unlock" );
+		                                         RTLD_NEXT,
+		                                         "pthread_rwlock_unlock" );
 
 		if( vsmbr_test_real_pthread_rwlock_unlock == NULL )
 		{

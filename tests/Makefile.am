@@ -47,6 +47,7 @@ check_PROGRAMS = \
 	vsmbr_test_section_values \
 	vsmbr_test_sector_data \
 	vsmbr_test_support \
+	vsmbr_test_tools_getopt \
 	vsmbr_test_tools_info_handle \
 	vsmbr_test_tools_output \
 	vsmbr_test_tools_signal \
@@ -108,6 +109,7 @@ vsmbr_test_io_handle_LDADD = \
 	@LIBCERROR_LIBADD@
 
 vsmbr_test_notify_SOURCES = \
+	vsmbr_test_function_hooks.c vsmbr_test_function_hooks.h \
 	vsmbr_test_libcerror.h \
 	vsmbr_test_libvsmbr.h \
 	vsmbr_test_macros.h \
@@ -123,7 +125,6 @@ vsmbr_test_partition_SOURCES = \
 	vsmbr_test_functions.c vsmbr_test_functions.h \
 	vsmbr_test_getopt.c vsmbr_test_getopt.h \
 	vsmbr_test_libbfio.h \
-	vsmbr_test_libvsmbr.h \
 	vsmbr_test_libvsmbr.h \
 	vsmbr_test_macros.h \
 	vsmbr_test_memory.c vsmbr_test_memory.h \
@@ -240,6 +241,15 @@ vsmbr_test_support_LDADD = \
 	../libvsmbr/libvsmbr.la \
 	@LIBCERROR_LIBADD@
 
+vsmbr_test_tools_getopt_SOURCES = \
+	../vsmbrtools/vsmbrtools_getopt.c ../vsmbrtools/vsmbrtools_getopt.h \
+	vsmbr_test_macros.h \
+	vsmbr_test_tools_getopt.c \
+	vsmbr_test_unused.h
+
+vsmbr_test_tools_getopt_LDADD = \
+	@LIBCNOTIFY_LIBADD@
+
 vsmbr_test_tools_info_handle_SOURCES = \
 	../vsmbrtools/info_handle.c ../vsmbrtools/info_handle.h \
 	vsmbr_test_libcerror.h \
@@ -255,6 +265,7 @@ vsmbr_test_tools_info_handle_LDADD = \
 
 vsmbr_test_tools_output_SOURCES = \
 	../vsmbrtools/vsmbrtools_output.c ../vsmbrtools/vsmbrtools_output.h \
+	vsmbr_test_function_hooks.c vsmbr_test_function_hooks.h \
 	vsmbr_test_libcerror.h \
 	vsmbr_test_macros.h \
 	vsmbr_test_tools_output.c \
@@ -267,6 +278,7 @@ vsmbr_test_tools_output_LDADD = \
 
 vsmbr_test_tools_signal_SOURCES = \
 	../vsmbrtools/vsmbrtools_signal.c ../vsmbrtools/vsmbrtools_signal.h \
+	vsmbr_test_function_hooks.c vsmbr_test_function_hooks.h \
 	vsmbr_test_libcerror.h \
 	vsmbr_test_macros.h \
 	vsmbr_test_tools_signal.c \
@@ -377,6 +389,7 @@ test_tools: \
 
 EXTRA_DIST = \
 	$(check_SCRIPTS) \
+	data/boot_record.1 \
 	generate_test_inputs.sh \
 	package.m4 \
 	test_library.at \

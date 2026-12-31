@@ -122,7 +122,10 @@ int libvsmbr_partition_initialize(
 		 "%s: unable to clear partition.",
 		 function );
 
-		goto on_error;
+		memory_free(
+		 internal_partition );
+
+		return( -1 );
 	}
 	if( libvsmbr_partition_values_get_sector_number(
 	     partition_values,
@@ -209,7 +212,7 @@ int libvsmbr_partition_initialize(
 
 		goto on_error;
 	}
-#if defined( HAVE_MULTI_THREAD_SUPPORT )
+#if defined( HAVE_LIBVSMBR_MULTI_THREAD_SUPPORT )
 	if( libcthreads_read_write_lock_initialize(
 	     &( internal_partition->read_write_lock ),
 	     error ) != 1 )
@@ -236,6 +239,18 @@ int libvsmbr_partition_initialize(
 on_error:
 	if( internal_partition != NULL )
 	{
+		if( internal_partition->sectors_cache != NULL )
+		{
+			libfcache_cache_free(
+			 &( internal_partition->sectors_cache ),
+			 NULL );
+		}
+		if( internal_partition->sectors_vector != NULL )
+		{
+			libfdata_vector_free(
+			 &( internal_partition->sectors_vector ),
+			 NULL );
+		}
 		memory_free(
 		 internal_partition );
 	}
@@ -297,7 +312,7 @@ int libvsmbr_partition_free(
 
 			result = -1;
 		}
-#if defined( HAVE_MULTI_THREAD_SUPPORT )
+#if defined( HAVE_LIBVSMBR_MULTI_THREAD_SUPPORT )
 		if( libcthreads_read_write_lock_free(
 		     &( internal_partition->read_write_lock ),
 		     error ) != 1 )
@@ -343,7 +358,7 @@ int libvsmbr_partition_get_type(
 	}
 	internal_partition = (libvsmbr_internal_partition_t *) partition;
 
-#if defined( HAVE_MULTI_THREAD_SUPPORT )
+#if defined( HAVE_LIBVSMBR_MULTI_THREAD_SUPPORT )
 	if( libcthreads_read_write_lock_grab_for_read(
 	     internal_partition->read_write_lock,
 	     error ) != 1 )
@@ -372,7 +387,7 @@ int libvsmbr_partition_get_type(
 
 		result = -1;
 	}
-#if defined( HAVE_MULTI_THREAD_SUPPORT )
+#if defined( HAVE_LIBVSMBR_MULTI_THREAD_SUPPORT )
 	if( libcthreads_read_write_lock_release_for_read(
 	     internal_partition->read_write_lock,
 	     error ) != 1 )
@@ -425,7 +440,7 @@ int libvsmbr_partition_get_volume_offset(
 
 		return( -1 );
 	}
-#if defined( HAVE_MULTI_THREAD_SUPPORT )
+#if defined( HAVE_LIBVSMBR_MULTI_THREAD_SUPPORT )
 	if( libcthreads_read_write_lock_grab_for_read(
 	     internal_partition->read_write_lock,
 	     error ) != 1 )
@@ -442,7 +457,7 @@ int libvsmbr_partition_get_volume_offset(
 #endif
 	*volume_offset = internal_partition->offset;
 
-#if defined( HAVE_MULTI_THREAD_SUPPORT )
+#if defined( HAVE_LIBVSMBR_MULTI_THREAD_SUPPORT )
 	if( libcthreads_read_write_lock_release_for_read(
 	     internal_partition->read_write_lock,
 	     error ) != 1 )
@@ -625,7 +640,7 @@ ssize_t libvsmbr_partition_read_buffer(
 	}
 	internal_partition = (libvsmbr_internal_partition_t *) partition;
 
-#if defined( HAVE_MULTI_THREAD_SUPPORT )
+#if defined( HAVE_LIBVSMBR_MULTI_THREAD_SUPPORT )
 	if( libcthreads_read_write_lock_grab_for_write(
 	     internal_partition->read_write_lock,
 	     error ) != 1 )
@@ -641,11 +656,11 @@ ssize_t libvsmbr_partition_read_buffer(
 	}
 #endif
 	read_count = libvsmbr_internal_partition_read_buffer_from_file_io_handle(
-		      internal_partition,
-		      internal_partition->file_io_handle,
-		      buffer,
-		      buffer_size,
-		      error );
+	              internal_partition,
+	              internal_partition->file_io_handle,
+	              buffer,
+	              buffer_size,
+	              error );
 
 	if( read_count == -1 )
 	{
@@ -658,7 +673,7 @@ ssize_t libvsmbr_partition_read_buffer(
 
 		read_count = -1;
 	}
-#if defined( HAVE_MULTI_THREAD_SUPPORT )
+#if defined( HAVE_LIBVSMBR_MULTI_THREAD_SUPPORT )
 	if( libcthreads_read_write_lock_release_for_write(
 	     internal_partition->read_write_lock,
 	     error ) != 1 )
@@ -703,7 +718,7 @@ ssize_t libvsmbr_partition_read_buffer_at_offset(
 	}
 	internal_partition = (libvsmbr_internal_partition_t *) partition;
 
-#if defined( HAVE_MULTI_THREAD_SUPPORT )
+#if defined( HAVE_LIBVSMBR_MULTI_THREAD_SUPPORT )
 	if( libcthreads_read_write_lock_grab_for_write(
 	     internal_partition->read_write_lock,
 	     error ) != 1 )
@@ -734,11 +749,11 @@ ssize_t libvsmbr_partition_read_buffer_at_offset(
 		goto on_error;
 	}
 	read_count = libvsmbr_internal_partition_read_buffer_from_file_io_handle(
-		      internal_partition,
-		      internal_partition->file_io_handle,
-		      buffer,
-		      buffer_size,
-		      error );
+	              internal_partition,
+	              internal_partition->file_io_handle,
+	              buffer,
+	              buffer_size,
+	              error );
 
 	if( read_count == -1 )
 	{
@@ -751,7 +766,7 @@ ssize_t libvsmbr_partition_read_buffer_at_offset(
 
 		goto on_error;
 	}
-#if defined( HAVE_MULTI_THREAD_SUPPORT )
+#if defined( HAVE_LIBVSMBR_MULTI_THREAD_SUPPORT )
 	if( libcthreads_read_write_lock_release_for_write(
 	     internal_partition->read_write_lock,
 	     error ) != 1 )
@@ -769,7 +784,7 @@ ssize_t libvsmbr_partition_read_buffer_at_offset(
 	return( read_count );
 
 on_error:
-#if defined( HAVE_MULTI_THREAD_SUPPORT )
+#if defined( HAVE_LIBVSMBR_MULTI_THREAD_SUPPORT )
 	libcthreads_read_write_lock_release_for_write(
 	 internal_partition->read_write_lock,
 	 NULL );
@@ -862,7 +877,7 @@ off64_t libvsmbr_partition_seek_offset(
 	}
 	internal_partition = (libvsmbr_internal_partition_t *) partition;
 
-#if defined( HAVE_MULTI_THREAD_SUPPORT )
+#if defined( HAVE_LIBVSMBR_MULTI_THREAD_SUPPORT )
 	if( libcthreads_read_write_lock_grab_for_write(
 	     internal_partition->read_write_lock,
 	     error ) != 1 )
@@ -894,7 +909,7 @@ off64_t libvsmbr_partition_seek_offset(
 
 		offset = -1;
 	}
-#if defined( HAVE_MULTI_THREAD_SUPPORT )
+#if defined( HAVE_LIBVSMBR_MULTI_THREAD_SUPPORT )
 	if( libcthreads_read_write_lock_release_for_write(
 	     internal_partition->read_write_lock,
 	     error ) != 1 )
@@ -947,7 +962,7 @@ int libvsmbr_partition_get_offset(
 
 		return( -1 );
 	}
-#if defined( HAVE_MULTI_THREAD_SUPPORT )
+#if defined( HAVE_LIBVSMBR_MULTI_THREAD_SUPPORT )
 	if( libcthreads_read_write_lock_grab_for_read(
 	     internal_partition->read_write_lock,
 	     error ) != 1 )
@@ -964,7 +979,7 @@ int libvsmbr_partition_get_offset(
 #endif
 	*offset = internal_partition->current_offset;
 
-#if defined( HAVE_MULTI_THREAD_SUPPORT )
+#if defined( HAVE_LIBVSMBR_MULTI_THREAD_SUPPORT )
 	if( libcthreads_read_write_lock_release_for_read(
 	     internal_partition->read_write_lock,
 	     error ) != 1 )
@@ -1017,7 +1032,7 @@ int libvsmbr_partition_get_size(
 
 		return( -1 );
 	}
-#if defined( HAVE_MULTI_THREAD_SUPPORT )
+#if defined( HAVE_LIBVSMBR_MULTI_THREAD_SUPPORT )
 	if( libcthreads_read_write_lock_grab_for_read(
 	     internal_partition->read_write_lock,
 	     error ) != 1 )
@@ -1034,7 +1049,7 @@ int libvsmbr_partition_get_size(
 #endif
 	*size = internal_partition->size;
 
-#if defined( HAVE_MULTI_THREAD_SUPPORT )
+#if defined( HAVE_LIBVSMBR_MULTI_THREAD_SUPPORT )
 	if( libcthreads_read_write_lock_release_for_read(
 	     internal_partition->read_write_lock,
 	     error ) != 1 )

@@ -92,7 +92,12 @@ int libvsmbr_partition_entry_initialize(
 		 "%s: unable to clear partition entry.",
 		 function );
 
-		goto on_error;
+		memory_free(
+		 *partition_entry );
+
+		*partition_entry = NULL;
+
+		return( -1 );
 	}
 	return( 1 );
 
@@ -175,7 +180,7 @@ int libvsmbr_partition_entry_read_data(
 
 		return( -1 );
 	}
-	if( data_size != sizeof( vsmbr_partition_entry_t) )
+	if( data_size != sizeof( vsmbr_partition_entry_t ) )
 	{
 		libcerror_error_set(
 		 error,

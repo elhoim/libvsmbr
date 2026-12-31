@@ -246,7 +246,8 @@ int libvsmbr_boot_record_read_data(
 
 		goto on_error;
 	}
-/* TODO make conditional */
+	/* TODO make conditional
+	 */
 	byte_stream_copy_to_uint32_little_endian(
 	 ( (vsmbr_boot_record_modern_t *) data )->disk_identity,
 	 boot_record->disk_identity );

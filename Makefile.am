@@ -66,9 +66,9 @@ DISTCLEANFILES = \
 	config.log \
 	libvsmbr.pc \
 	libvsmbr.spec \
+	po/Makevars \
 	Makefile \
-	Makefile.in \
-	po/Makevars
+	Makefile.in
 
 pkgconfigdir = $(libdir)/pkgconfig
 

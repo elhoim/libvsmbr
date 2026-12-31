@@ -531,7 +531,8 @@ PyObject *pyvsmbr_volume_open(
 
 		Py_DecRef(
 		 utf8_string_object );
-#endif
+#endif /* defined( HAVE_WIDE_SYSTEM_CHARACTER ) */
+
 		if( result != 1 )
 		{
 			pyvsmbr_error_raise(

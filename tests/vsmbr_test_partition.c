@@ -219,7 +219,7 @@ int vsmbr_test_partition_initialize(
 	int result                                    = 0;
 
 #if defined( HAVE_VSMBR_TEST_MEMORY )
-	int number_of_malloc_fail_tests               = 2;
+	int number_of_malloc_fail_tests               = 8;
 	int number_of_memset_fail_tests               = 1;
 	int test_number                               = 0;
 #endif
@@ -345,6 +345,25 @@ int vsmbr_test_partition_initialize(
 
 	result = libvsmbr_partition_initialize(
 	          &partition,
+	          NULL,
+	          NULL,
+	          partition_values,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSMBR_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libvsmbr_partition_initialize(
+	          &partition,
 	          io_handle,
 	          NULL,
 	          NULL,
@@ -361,8 +380,6 @@ int vsmbr_test_partition_initialize(
 
 	libcerror_error_free(
 	 &error );
-
-/* TODO test libvsmbr_partition_values_get_size failing */
 
 #if defined( HAVE_VSMBR_TEST_MEMORY )
 
@@ -2555,6 +2572,137 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the libvsmbr_partition_get_volume_offset function
+ * Returns 1 if successful or 0 if not
+ */
+int vsmbr_test_partition_get_volume_offset(
+     libvsmbr_partition_t *partition )
+{
+	libcerror_error_t *error = NULL;
+	off64_t volume_offset    = 0;
+	int result               = 0;
+
+	/* Test regular cases
+	 */
+	result = libvsmbr_partition_get_volume_offset(
+	          partition,
+	          &volume_offset,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	/* Test error cases
+	 */
+	result = libvsmbr_partition_get_volume_offset(
+	          NULL,
+	          &volume_offset,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSMBR_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libvsmbr_partition_get_volume_offset(
+	          partition,
+	          NULL,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSMBR_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+#if defined( HAVE_VSMBR_TEST_RWLOCK_HOOK )
+
+	/* Test libvsmbr_partition_get_volume_offset with pthread_rwlock_rdlock failing in libcthreads_read_write_lock_grab_for_read
+	 */
+	vsmbr_test_pthread_rwlock_rdlock_attempts_before_fail = 0;
+
+	result = libvsmbr_partition_get_volume_offset(
+	          partition,
+	          &volume_offset,
+	          &error );
+
+	if( vsmbr_test_pthread_rwlock_rdlock_attempts_before_fail != -1 )
+	{
+		vsmbr_test_pthread_rwlock_rdlock_attempts_before_fail = -1;
+	}
+	else
+	{
+		VSMBR_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		VSMBR_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	/* Test libvsmbr_partition_get_volume_offset with pthread_rwlock_unlock failing in libcthreads_read_write_lock_release_for_read
+	 */
+	vsmbr_test_pthread_rwlock_unlock_attempts_before_fail = 0;
+
+	result = libvsmbr_partition_get_volume_offset(
+	          partition,
+	          &volume_offset,
+	          &error );
+
+	if( vsmbr_test_pthread_rwlock_unlock_attempts_before_fail != -1 )
+	{
+		vsmbr_test_pthread_rwlock_unlock_attempts_before_fail = -1;
+	}
+	else
+	{
+		VSMBR_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		VSMBR_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+#endif /* defined( HAVE_VSMBR_TEST_RWLOCK_HOOK ) */
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	return( 0 );
+}
+
 /* Tests the libvsmbr_partition_get_size function
  * Returns 1 if successful or 0 if not
  */
@@ -2705,6 +2853,7 @@ int main(
 	system_character_t *source       = NULL;
 	system_integer_t option          = 0;
 	size_t string_length             = 0;
+	int has_temp_file                = 0;
 	int number_of_partitions         = 0;
 	int result                       = 0;
 
@@ -2728,6 +2877,24 @@ int main(
 	if( optind < argc )
 	{
 		source = argv[ optind ];
+	}
+	if( source == NULL )
+	{
+		result = vsmbr_test_create_synthetic_mbr_file(
+		          _SYSTEM_STRING( "tmp_vsmbr_test_partition.raw" ),
+		          &error );
+
+		VSMBR_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		VSMBR_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		source        = _SYSTEM_STRING( "tmp_vsmbr_test_partition.raw" );
+		has_temp_file = 1;
 	}
 #if defined( HAVE_DEBUG_OUTPUT ) && defined( VSMBR_TEST_PARTITION_VERBOSE )
 	libvsmbr_notify_set_verbose(
@@ -2761,13 +2928,13 @@ int main(
 		 result,
 		 1 );
 
-	        VSMBR_TEST_ASSERT_IS_NOT_NULL(
-	         "file_io_handle",
-	         file_io_handle );
+		VSMBR_TEST_ASSERT_IS_NOT_NULL(
+		 "file_io_handle",
+		 file_io_handle );
 
-	        VSMBR_TEST_ASSERT_IS_NULL(
-	         "error",
-	         error );
+		VSMBR_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
 
 		string_length = system_string_length(
 		                 source );
@@ -2790,9 +2957,9 @@ int main(
 		 result,
 		 1 );
 
-	        VSMBR_TEST_ASSERT_IS_NULL(
-	         "error",
-	         error );
+		VSMBR_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
 
 		result = libvsmbr_check_volume_signature_file_io_handle(
 		          file_io_handle,
@@ -2909,6 +3076,11 @@ int main(
 			 partition );
 
 			VSMBR_TEST_RUN_WITH_ARGS(
+			 "libvsmbr_partition_get_volume_offset",
+			 vsmbr_test_partition_get_volume_offset,
+			 partition );
+
+			VSMBR_TEST_RUN_WITH_ARGS(
 			 "libvsmbr_partition_get_size",
 			 vsmbr_test_partition_get_size,
 			 partition );
@@ -2923,12 +3095,12 @@ int main(
 			 1 );
 
 			VSMBR_TEST_ASSERT_IS_NULL(
-		         "partition",
-		         partition );
+			 "partition",
+			 partition );
 
-		        VSMBR_TEST_ASSERT_IS_NULL(
-		         "error",
-		         error );
+			VSMBR_TEST_ASSERT_IS_NULL(
+			 "error",
+			 error );
 		}
 		/* Clean up
 		 */
@@ -2962,12 +3134,17 @@ int main(
 	         "file_io_handle",
 	         file_io_handle );
 
-	        VSMBR_TEST_ASSERT_IS_NULL(
-	         "error",
-	         error );
+		VSMBR_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
 	}
 #endif /* !defined( __BORLANDC__ ) || ( __BORLANDC__ >= 0x0560 ) */
 
+	if( has_temp_file != 0 )
+	{
+		vsmbr_test_remove_file(
+		 _SYSTEM_STRING( "tmp_vsmbr_test_partition.raw" ) );
+	}
 	return( EXIT_SUCCESS );
 
 on_error:
@@ -2993,6 +3170,11 @@ on_error:
 		libbfio_handle_free(
 		 &file_io_handle,
 		 NULL );
+	}
+	if( has_temp_file != 0 )
+	{
+		vsmbr_test_remove_file(
+		 _SYSTEM_STRING( "tmp_vsmbr_test_partition.raw" ) );
 	}
 	return( EXIT_FAILURE );
 }

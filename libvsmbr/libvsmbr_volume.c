@@ -28,7 +28,6 @@
 #include "libvsmbr_boot_record.h"
 #include "libvsmbr_debug.h"
 #include "libvsmbr_definitions.h"
-#include "libvsmbr_volume.h"
 #include "libvsmbr_io_handle.h"
 #include "libvsmbr_libbfio.h"
 #include "libvsmbr_libcerror.h"
@@ -38,6 +37,7 @@
 #include "libvsmbr_partition_values.h"
 #include "libvsmbr_section_values.h"
 #include "libvsmbr_types.h"
+#include "libvsmbr_volume.h"
 
 /* Creates a volume
  * Make sure the value volume is referencing, is set to NULL
@@ -152,6 +152,13 @@ int libvsmbr_volume_initialize(
 on_error:
 	if( internal_volume != NULL )
 	{
+		if( internal_volume->partitions != NULL )
+		{
+			libcdata_array_free(
+			 &( internal_volume->partitions ),
+			 (int (*)(intptr_t **, libcerror_error_t **)) &libvsmbr_partition_values_free,
+			 NULL );
+		}
 		if( internal_volume->io_handle != NULL )
 		{
 			libvsmbr_io_handle_free(
@@ -799,7 +806,7 @@ on_error:
 	{
 		libbfio_handle_close(
 		 file_io_handle,
-		 error );
+		 NULL );
 	}
 	return( -1 );
 }
@@ -874,7 +881,8 @@ int libvsmbr_volume_close(
 			}
 		}
 	}
-#endif
+#endif /* defined( HAVE_DEBUG_OUTPUT ) */
+
 	if( internal_volume->file_io_handle_opened_in_library != 0 )
 	{
 		if( libbfio_handle_close(
@@ -1198,10 +1206,10 @@ int libvsmbr_internal_volume_read_partition_entries(
 				goto on_error;
 			}
 			result = libvsmbr_boot_record_read_file_io_handle(
-				  extended_partition_record,
-				  file_io_handle,
-				  extended_partition_record_offset,
-				  error );
+			          extended_partition_record,
+			          file_io_handle,
+			          extended_partition_record_offset,
+			          error );
 
 			/* Linux fdisk supports sector sizes of: 512, 1024, 2048, 4096
 			 */
@@ -1227,10 +1235,10 @@ int libvsmbr_internal_volume_read_partition_entries(
 				}
 #endif
 				result = libvsmbr_boot_record_read_file_io_handle(
-					  extended_partition_record,
-					  file_io_handle,
-					  extended_partition_record_offset,
-					  error );
+				          extended_partition_record,
+				          file_io_handle,
+				          extended_partition_record_offset,
+				          error );
 			}
 			if( result != 1 )
 			{
@@ -1247,7 +1255,8 @@ int libvsmbr_internal_volume_read_partition_entries(
 		}
 		else
 		{
-/* TODO do bytes per sector check for known volume types and GPT */
+			/* TODO do bytes per sector check for known volume types and GPT
+			 */
 
 			if( libvsmbr_partition_values_initialize(
 			     &partition_values,
@@ -1582,7 +1591,8 @@ int libvsmbr_volume_get_disk_identity(
 	}
 #endif
 
-/* TODO add support to return 0 if not available */
+	/* TODO add support to return 0 if not available
+	 */
 
 	*disk_identity = internal_volume->disk_identity;
 

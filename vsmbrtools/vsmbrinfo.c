@@ -264,9 +264,9 @@ int main( int argc, char * const argv[] )
 	if( option_bytes_per_sector != NULL )
 	{
 		result = info_handle_set_bytes_per_sector(
-			  vsmbrinfo_info_handle,
-			  option_bytes_per_sector,
-			  &error );
+		          vsmbrinfo_info_handle,
+		          option_bytes_per_sector,
+		          &error );
 
 		if( result == -1 )
 		{

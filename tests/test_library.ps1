@@ -1,6 +1,6 @@
 # Tests library functions and types.
 
-$LibraryTests = "boot_record chs_address error io_handle notify partition_entry partition_type partition_values section_values sector_data"
+$LibraryTests = "boot_record chs_address error io_handle notify partition partition_entry partition_type partition_values section_values sector_data support volume"
 $LibraryTestsWithInput = "partition support volume"
 $OptionSets = "" -split " "
 

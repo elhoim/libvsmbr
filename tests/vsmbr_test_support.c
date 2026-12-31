@@ -96,6 +96,48 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the libvsmbr_get_access_flags_read_write function
+ * Returns 1 if successful or 0 if not
+ */
+int vsmbr_test_get_access_flags_read_write(
+     void )
+{
+	int access_flags = 0;
+
+	access_flags = libvsmbr_get_access_flags_read_write();
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "access_flags",
+	 access_flags,
+	 ( LIBVSMBR_ACCESS_FLAG_READ | LIBVSMBR_ACCESS_FLAG_WRITE ) );
+
+	return( 1 );
+
+on_error:
+	return( 0 );
+}
+
+/* Tests the libvsmbr_get_access_flags_write function
+ * Returns 1 if successful or 0 if not
+ */
+int vsmbr_test_get_access_flags_write(
+     void )
+{
+	int access_flags = 0;
+
+	access_flags = libvsmbr_get_access_flags_write();
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "access_flags",
+	 access_flags,
+	 LIBVSMBR_ACCESS_FLAG_WRITE );
+
+	return( 1 );
+
+on_error:
+	return( 0 );
+}
+
 /* Tests the libvsmbr_get_codepage function
  * Returns 1 if successful or 0 if not
  */
@@ -278,6 +320,22 @@ int vsmbr_test_check_volume_signature(
 	libcerror_error_free(
 	 &error );
 
+	result = libvsmbr_check_volume_signature(
+	          "vsmbr_test_support_nonexistent_file",
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSMBR_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
 	if( source != NULL )
 	{
 #if defined( HAVE_VSMBR_TEST_MEMORY )
@@ -285,6 +343,32 @@ int vsmbr_test_check_volume_signature(
 		/* Test libvsmbr_check_volume_signature with malloc failing in libbfio_file_initialize
 		 */
 		vsmbr_test_malloc_attempts_before_fail = 0;
+
+		result = libvsmbr_check_volume_signature(
+		          narrow_source,
+		          &error );
+
+		if( vsmbr_test_malloc_attempts_before_fail != -1 )
+		{
+			vsmbr_test_malloc_attempts_before_fail = -1;
+		}
+		else
+		{
+			VSMBR_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			VSMBR_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+		}
+		/* Test libvsmbr_check_volume_signature with malloc failing in libbfio_file_set_name
+		 */
+		vsmbr_test_malloc_attempts_before_fail = 3;
 
 		result = libvsmbr_check_volume_signature(
 		          narrow_source,
@@ -388,6 +472,22 @@ int vsmbr_test_check_volume_signature_wide(
 
 	result = libvsmbr_check_volume_signature_wide(
 	          L"",
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSMBR_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libvsmbr_check_volume_signature_wide(
+	          L"vsmbr_test_support_nonexistent_file",
 	          &error );
 
 	VSMBR_TEST_ASSERT_EQUAL_INT(
@@ -725,8 +825,11 @@ int main(
      char * const argv[] )
 #endif
 {
+	libcerror_error_t *error   = NULL;
 	system_character_t *source = NULL;
 	system_integer_t option    = 0;
+	int has_temp_file          = 0;
+	int result                 = 0;
 
 	while( ( option = vsmbr_test_getopt(
 	                   argc,
@@ -749,6 +852,24 @@ int main(
 	{
 		source = argv[ optind ];
 	}
+	if( source == NULL )
+	{
+		result = vsmbr_test_create_synthetic_mbr_file(
+		          _SYSTEM_STRING( "tmp_vsmbr_test_support.raw" ),
+		          &error );
+
+		VSMBR_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		VSMBR_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		source        = _SYSTEM_STRING( "tmp_vsmbr_test_support.raw" );
+		has_temp_file = 1;
+	}
 	VSMBR_TEST_RUN(
 	 "libvsmbr_get_version",
 	 vsmbr_test_get_version );
@@ -756,6 +877,14 @@ int main(
 	VSMBR_TEST_RUN(
 	 "libvsmbr_get_access_flags_read",
 	 vsmbr_test_get_access_flags_read );
+
+	VSMBR_TEST_RUN(
+	 "libvsmbr_get_access_flags_read_write",
+	 vsmbr_test_get_access_flags_read_write );
+
+	VSMBR_TEST_RUN(
+	 "libvsmbr_get_access_flags_write",
+	 vsmbr_test_get_access_flags_write );
 
 	VSMBR_TEST_RUN(
 	 "libvsmbr_get_codepage",
@@ -788,9 +917,24 @@ int main(
 
 #endif /* !defined( __BORLANDC__ ) || ( __BORLANDC__ >= 0x0560 ) */
 
+	if( has_temp_file != 0 )
+	{
+		vsmbr_test_remove_file(
+		 _SYSTEM_STRING( "tmp_vsmbr_test_support.raw" ) );
+	}
 	return( EXIT_SUCCESS );
 
 on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( has_temp_file != 0 )
+	{
+		vsmbr_test_remove_file(
+		 _SYSTEM_STRING( "tmp_vsmbr_test_support.raw" ) );
+	}
 	return( EXIT_FAILURE );
 }
 
