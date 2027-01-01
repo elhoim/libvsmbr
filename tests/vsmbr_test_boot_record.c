@@ -1051,6 +1051,175 @@ on_error:
 
 #endif /* defined( __GNUC__ ) && !defined( LIBVSMBR_DLL_IMPORT ) */
 
+#if defined( __GNUC__ ) && !defined( LIBVSMBR_DLL_IMPORT )
+#if defined( HAVE_VSMBR_TEST_MEMORY )
+
+/* Tests the libvsmbr_boot_record_read_data function with realloc failing
+ * Returns 1 if successful or 0 if not
+ */
+int vsmbr_test_boot_record_read_data_realloc_errors(
+     void )
+{
+	uint8_t data[ 512 ];
+
+	libcerror_error_t *error            = NULL;
+	libvsmbr_boot_record_t *boot_record = NULL;
+	void *memset_result                 = NULL;
+	int number_of_entries               = 0;
+	int result                          = 0;
+	int test_number                     = 0;
+
+	/* Initialize test
+	 */
+	memset_result = memory_set(
+	                 data,
+	                 0,
+	                 sizeof( data ) );
+
+	VSMBR_TEST_ASSERT_IS_NOT_NULL(
+	 "memset_result",
+	 memset_result );
+
+	data[ 510 ] = 0x55;
+	data[ 511 ] = 0xaa;
+
+	result = libvsmbr_boot_record_initialize(
+	          &boot_record,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	/* Fill the partition entries array up to its 16 allocated entries
+	 */
+	for( test_number = 0;
+	     test_number < 4;
+	     test_number++ )
+	{
+		result = libvsmbr_boot_record_read_data(
+		          boot_record,
+		          data,
+		          512,
+		          &error );
+
+		VSMBR_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		VSMBR_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+	}
+	result = libcdata_array_get_number_of_entries(
+	          boot_record->partition_entries,
+	          &number_of_entries,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "number_of_entries",
+	 number_of_entries,
+	 16 );
+
+	/* Test libvsmbr_boot_record_read_data with realloc failing in libcdata_array_append_entry
+	 */
+	vsmbr_test_realloc_attempts_before_fail = 0;
+
+	result = libvsmbr_boot_record_read_data(
+	          boot_record,
+	          data,
+	          512,
+	          &error );
+
+	if( vsmbr_test_realloc_attempts_before_fail != -1 )
+	{
+		vsmbr_test_realloc_attempts_before_fail = -1;
+	}
+	else
+	{
+		VSMBR_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		VSMBR_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+
+		result = libcdata_array_get_number_of_entries(
+		          boot_record->partition_entries,
+		          &number_of_entries,
+		          &error );
+
+		VSMBR_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		VSMBR_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		VSMBR_TEST_ASSERT_EQUAL_INT(
+		 "number_of_entries",
+		 number_of_entries,
+		 0 );
+	}
+	/* Clean up
+	 */
+	result = libvsmbr_boot_record_free(
+	          &boot_record,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	return( 1 );
+
+on_error:
+	vsmbr_test_realloc_attempts_before_fail = -1;
+
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( boot_record != NULL )
+	{
+		libvsmbr_boot_record_free(
+		 &boot_record,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#endif /* defined( HAVE_VSMBR_TEST_MEMORY ) */
+#endif /* defined( __GNUC__ ) && !defined( LIBVSMBR_DLL_IMPORT ) */
+
 /* The main program
  */
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER )
@@ -1089,6 +1258,14 @@ int main(
 	VSMBR_TEST_RUN(
 	 "libvsmbr_boot_record_read_file_io_handle",
 	 vsmbr_test_boot_record_read_file_io_handle );
+
+#if defined( HAVE_VSMBR_TEST_MEMORY )
+
+	VSMBR_TEST_RUN(
+	 "libvsmbr_boot_record_read_data_realloc_errors",
+	 vsmbr_test_boot_record_read_data_realloc_errors );
+
+#endif /* defined( HAVE_VSMBR_TEST_MEMORY ) */
 
 #if !defined( __BORLANDC__ ) || ( __BORLANDC__ >= 0x0560 )
 

@@ -33,9 +33,14 @@
 #include "vsmbr_test_libcerror.h"
 #include "vsmbr_test_macros.h"
 #include "vsmbr_test_memory.h"
+#include "vsmbr_test_rwlock.h"
 #include "vsmbr_test_unused.h"
 
 #include "../vsmbrtools/info_handle.h"
+
+#if defined( __GNUC__ ) && !defined( LIBVSMBR_DLL_IMPORT )
+#include "../libvsmbr/libvsmbr_volume.h"
+#endif
 
 /* Creates a synthetic MBR image file for info_handle tests
  * Returns 1 if successful or -1 on error
@@ -1093,6 +1098,307 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the info_handle functions with functions of the input volume that fail
+ * Returns 1 if successful or 0 if not
+ */
+int vsmbr_test_tools_info_handle_volume_errors(
+     void )
+{
+	info_handle_t *info_handle      = NULL;
+	libcerror_error_t *error        = NULL;
+	FILE *notify_stream             = NULL;
+	int result                      = 0;
+
+#if defined( __GNUC__ ) && !defined( LIBVSMBR_DLL_IMPORT )
+	libvsmbr_io_handle_t *io_handle = NULL;
+#endif
+
+#if defined( HAVE_VSMBR_TEST_RWLOCK_HOOK )
+	int test_number                 = 0;
+#endif
+
+	/* Initialize test
+	 */
+	result = vsmbr_test_tools_info_handle_create_image_file(
+	          _SYSTEM_STRING( "tmp_vsmbr_test_tools_info_handle_errors.raw" ) );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	notify_stream = tmpfile();
+
+	VSMBR_TEST_ASSERT_IS_NOT_NULL(
+	 "notify_stream",
+	 notify_stream );
+
+	result = info_handle_initialize(
+	          &info_handle,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	info_handle->notify_stream = notify_stream;
+
+	/* Test info_handle_open_input with an unsupported bytes per sector value
+	 */
+	info_handle->bytes_per_sector = 256;
+
+	result = info_handle_open_input(
+	          info_handle,
+	          _SYSTEM_STRING( "tmp_vsmbr_test_tools_info_handle_errors.raw" ),
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSMBR_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	info_handle->bytes_per_sector = 512;
+
+#if defined( __GNUC__ ) && !defined( LIBVSMBR_DLL_IMPORT )
+
+	/* Test info_handle_signal_abort with libvsmbr_volume_signal_abort failing
+	 */
+	io_handle = ( (libvsmbr_internal_volume_t *) info_handle->input_volume )->io_handle;
+
+	( (libvsmbr_internal_volume_t *) info_handle->input_volume )->io_handle = NULL;
+
+	result = info_handle_signal_abort(
+	          info_handle,
+	          &error );
+
+	( (libvsmbr_internal_volume_t *) info_handle->input_volume )->io_handle = io_handle;
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSMBR_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+#endif /* defined( __GNUC__ ) && !defined( LIBVSMBR_DLL_IMPORT ) */
+
+	result = info_handle_open_input(
+	          info_handle,
+	          _SYSTEM_STRING( "tmp_vsmbr_test_tools_info_handle_errors.raw" ),
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+#if defined( HAVE_VSMBR_TEST_RWLOCK_HOOK )
+
+	/* Test info_handle_partitions_fprint with pthread_rwlock_rdlock failing
+	 */
+	for( test_number = 0;
+	     test_number < 32;
+	     test_number++ )
+	{
+		vsmbr_test_pthread_rwlock_rdlock_attempts_before_fail = test_number;
+
+		result = info_handle_partitions_fprint(
+		          info_handle,
+		          &error );
+
+		if( vsmbr_test_pthread_rwlock_rdlock_attempts_before_fail != -1 )
+		{
+			vsmbr_test_pthread_rwlock_rdlock_attempts_before_fail = -1;
+
+			break;
+		}
+		VSMBR_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		VSMBR_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	/* The function succeeds when no lock function fails
+	 */
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	/* Test info_handle_partitions_fprint with pthread_rwlock_destroy failing in libvsmbr_partition_free
+	 */
+	vsmbr_test_pthread_rwlock_destroy_attempts_before_fail = 0;
+
+	result = info_handle_partitions_fprint(
+	          info_handle,
+	          &error );
+
+	if( vsmbr_test_pthread_rwlock_destroy_attempts_before_fail != -1 )
+	{
+		vsmbr_test_pthread_rwlock_destroy_attempts_before_fail = -1;
+	}
+	else
+	{
+		VSMBR_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		VSMBR_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+#endif /* defined( HAVE_VSMBR_TEST_RWLOCK_HOOK ) */
+
+	result = info_handle_close_input(
+	          info_handle,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = info_handle_free(
+	          &info_handle,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+#if defined( HAVE_VSMBR_TEST_RWLOCK_HOOK )
+
+	/* Test info_handle_free with pthread_rwlock_destroy failing in libvsmbr_volume_free
+	 */
+	result = info_handle_initialize(
+	          &info_handle,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	vsmbr_test_pthread_rwlock_destroy_attempts_before_fail = 0;
+
+	result = info_handle_free(
+	          &info_handle,
+	          &error );
+
+	if( vsmbr_test_pthread_rwlock_destroy_attempts_before_fail != -1 )
+	{
+		vsmbr_test_pthread_rwlock_destroy_attempts_before_fail = -1;
+	}
+	else
+	{
+		VSMBR_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		VSMBR_TEST_ASSERT_IS_NULL(
+		 "info_handle",
+		 info_handle );
+
+		VSMBR_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+#endif /* defined( HAVE_VSMBR_TEST_RWLOCK_HOOK ) */
+
+	fclose(
+	 notify_stream );
+
+	notify_stream = NULL;
+
+#if defined( HAVE_WIDE_SYSTEM_CHARACTER )
+	_wremove(
+	 _SYSTEM_STRING( "tmp_vsmbr_test_tools_info_handle_errors.raw" ) );
+#else
+	remove(
+	 "tmp_vsmbr_test_tools_info_handle_errors.raw" );
+#endif
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( info_handle != NULL )
+	{
+		info_handle_free(
+		 &info_handle,
+		 NULL );
+	}
+	if( notify_stream != NULL )
+	{
+		fclose(
+		 notify_stream );
+	}
+#if defined( HAVE_WIDE_SYSTEM_CHARACTER )
+	_wremove(
+	 _SYSTEM_STRING( "tmp_vsmbr_test_tools_info_handle_errors.raw" ) );
+#else
+	remove(
+	 "tmp_vsmbr_test_tools_info_handle_errors.raw" );
+#endif
+	return( 0 );
+}
+
 /* The main program
  */
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER )
@@ -1131,6 +1437,10 @@ int main(
 	VSMBR_TEST_RUN(
 	 "info_handle_open_close_fprint",
 	 vsmbr_test_tools_info_handle_open_close_fprint );
+
+	VSMBR_TEST_RUN(
+	 "info_handle_volume_errors",
+	 vsmbr_test_tools_info_handle_volume_errors );
 
 	return( EXIT_SUCCESS );
 

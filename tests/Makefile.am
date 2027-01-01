@@ -51,6 +51,7 @@ check_PROGRAMS = \
 	vsmbr_test_tools_info_handle \
 	vsmbr_test_tools_output \
 	vsmbr_test_tools_signal \
+	vsmbr_test_tools_vsmbrinfo \
 	vsmbr_test_volume
 
 vsmbr_test_boot_record_SOURCES = \
@@ -129,7 +130,8 @@ vsmbr_test_partition_SOURCES = \
 	vsmbr_test_macros.h \
 	vsmbr_test_memory.c vsmbr_test_memory.h \
 	vsmbr_test_partition.c \
-	vsmbr_test_rwlock.c vsmbr_test_rwlock.h
+	vsmbr_test_rwlock.c vsmbr_test_rwlock.h \
+	vsmbr_test_unused.h
 
 vsmbr_test_partition_LDADD = \
 	@LIBBFIO_LIBADD@ \
@@ -252,16 +254,21 @@ vsmbr_test_tools_getopt_LDADD = \
 
 vsmbr_test_tools_info_handle_SOURCES = \
 	../vsmbrtools/info_handle.c ../vsmbrtools/info_handle.h \
+	vsmbr_test_extern.h \
 	vsmbr_test_libcerror.h \
+	vsmbr_test_libvsmbr.h \
 	vsmbr_test_macros.h \
 	vsmbr_test_memory.c vsmbr_test_memory.h \
+	vsmbr_test_rwlock.c vsmbr_test_rwlock.h \
 	vsmbr_test_tools_info_handle.c \
 	vsmbr_test_unused.h
 
 vsmbr_test_tools_info_handle_LDADD = \
 	@LIBCLOCALE_LIBADD@ \
 	../libvsmbr/libvsmbr.la \
-	@LIBCERROR_LIBADD@
+	@LIBCTHREADS_LIBADD@ \
+	@LIBCERROR_LIBADD@ \
+	@PTHREAD_LIBADD@
 
 vsmbr_test_tools_output_SOURCES = \
 	../vsmbrtools/vsmbrtools_output.c ../vsmbrtools/vsmbrtools_output.h \
@@ -287,6 +294,44 @@ vsmbr_test_tools_signal_SOURCES = \
 vsmbr_test_tools_signal_LDADD = \
 	../libvsmbr/libvsmbr.la \
 	@LIBCERROR_LIBADD@
+
+vsmbr_test_tools_vsmbrinfo_SOURCES = \
+	../vsmbrtools/info_handle.c ../vsmbrtools/info_handle.h \
+	../vsmbrtools/vsmbrinfo.c \
+	../vsmbrtools/vsmbrtools_getopt.c ../vsmbrtools/vsmbrtools_getopt.h \
+	../vsmbrtools/vsmbrtools_output.c ../vsmbrtools/vsmbrtools_output.h \
+	../vsmbrtools/vsmbrtools_signal.h \
+	vsmbr_test_extern.h \
+	vsmbr_test_function_hooks.c vsmbr_test_function_hooks.h \
+	vsmbr_test_functions.c vsmbr_test_functions.h \
+	vsmbr_test_libbfio.h \
+	vsmbr_test_libcerror.h \
+	vsmbr_test_libvsmbr.h \
+	vsmbr_test_macros.h \
+	vsmbr_test_memory.c vsmbr_test_memory.h \
+	vsmbr_test_rwlock.c vsmbr_test_rwlock.h \
+	vsmbr_test_tools_vsmbrinfo.c \
+	vsmbr_test_unused.h
+
+vsmbr_test_tools_vsmbrinfo_CPPFLAGS = \
+	$(AM_CPPFLAGS) \
+	-Dmain=vsmbrinfo_main \
+	-Dwmain=vsmbrinfo_main
+
+vsmbr_test_tools_vsmbrinfo_LDADD = \
+	@LIBBFIO_LIBADD@ \
+	@LIBCPATH_LIBADD@ \
+	@LIBCFILE_LIBADD@ \
+	@LIBUNA_LIBADD@ \
+	@LIBCSPLIT_LIBADD@ \
+	@LIBCNOTIFY_LIBADD@ \
+	@LIBCLOCALE_LIBADD@ \
+	@LIBCDATA_LIBADD@ \
+	../libvsmbr/libvsmbr.la \
+	@LIBCTHREADS_LIBADD@ \
+	@LIBCERROR_LIBADD@ \
+	@LIBINTL@ \
+	@PTHREAD_LIBADD@
 
 vsmbr_test_volume_SOURCES = \
 	vsmbr_test_extern.h \
