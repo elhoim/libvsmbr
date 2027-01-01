@@ -32,10 +32,12 @@
 #include <stdlib.h>
 #endif
 
+#include "vsmbr_test_functions.h"
 #include "vsmbr_test_libbfio.h"
 #include "vsmbr_test_libcerror.h"
 #include "vsmbr_test_libclocale.h"
 #include "vsmbr_test_libuna.h"
+#include "vsmbr_test_unused.h"
 
 /* Retrieves source as a narrow string
  * Returns 1 if successful or -1 on error
@@ -560,6 +562,230 @@ int vsmbr_test_close_file_io_handle(
 		result = -1;
 	}
 	return( result );
+}
+
+/* Frees the values of a test file IO handle, the values themselves are owned by the caller
+ * Returns 1 if successful or -1 on error
+ */
+static int vsmbr_test_bfio_values_free(
+           intptr_t **io_handle,
+           libcerror_error_t **error )
+{
+	static char *function = "vsmbr_test_bfio_values_free";
+	int result            = 1;
+
+	if( ( (vsmbr_test_bfio_values_t *) *io_handle )->fail_free != 0 )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+		 LIBCERROR_RUNTIME_ERROR_FINALIZE_FAILED,
+		 "%s: unable to free values.",
+		 function );
+
+		result = -1;
+	}
+	*io_handle = NULL;
+
+	return( result );
+}
+
+/* Opens a test file IO handle
+ * Returns 1 if successful or -1 on error
+ */
+static int vsmbr_test_bfio_values_open(
+           intptr_t *io_handle,
+           int access_flags VSMBR_TEST_ATTRIBUTE_UNUSED,
+           libcerror_error_t **error VSMBR_TEST_ATTRIBUTE_UNUSED )
+{
+	VSMBR_TEST_UNREFERENCED_PARAMETER( access_flags )
+	VSMBR_TEST_UNREFERENCED_PARAMETER( error )
+
+	( (vsmbr_test_bfio_values_t *) io_handle )->is_open = 1;
+
+	return( 1 );
+}
+
+/* Closes a test file IO handle
+ * Returns 0 if successful or -1 on error
+ */
+static int vsmbr_test_bfio_values_close(
+           intptr_t *io_handle,
+           libcerror_error_t **error )
+{
+	static char *function = "vsmbr_test_bfio_values_close";
+
+	( (vsmbr_test_bfio_values_t *) io_handle )->is_open = 0;
+
+	if( ( (vsmbr_test_bfio_values_t *) io_handle )->fail_close != 0 )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_IO,
+		 LIBCERROR_IO_ERROR_CLOSE_FAILED,
+		 "%s: unable to close.",
+		 function );
+
+		return( -1 );
+	}
+	return( 0 );
+}
+
+/* Reads from a test file IO handle
+ * Returns the number of bytes read or -1 on error
+ */
+static ssize_t vsmbr_test_bfio_values_read(
+               intptr_t *io_handle,
+               uint8_t *buffer,
+               size_t size,
+               libcerror_error_t **error )
+{
+	vsmbr_test_bfio_values_t *values = NULL;
+	static char *function            = "vsmbr_test_bfio_values_read";
+
+	values = (vsmbr_test_bfio_values_t *) io_handle;
+
+	if( (size64_t) values->offset >= (size64_t) values->data_size )
+	{
+		return( 0 );
+	}
+	if( size > ( values->data_size - (size_t) values->offset ) )
+	{
+		size = values->data_size - (size_t) values->offset;
+	}
+	if( memory_copy(
+	     buffer,
+	     &( values->data[ values->offset ] ),
+	     size ) == NULL )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_MEMORY,
+		 LIBCERROR_MEMORY_ERROR_COPY_FAILED,
+		 "%s: unable to copy data.",
+		 function );
+
+		return( -1 );
+	}
+	values->offset += (off64_t) size;
+
+	return( (ssize_t) size );
+}
+
+/* Seeks an offset in a test file IO handle, only SEEK_SET is supported
+ * Returns the offset if successful or -1 on error
+ */
+static off64_t vsmbr_test_bfio_values_seek_offset(
+               intptr_t *io_handle,
+               off64_t offset,
+               int whence,
+               libcerror_error_t **error )
+{
+	static char *function = "vsmbr_test_bfio_values_seek_offset";
+
+	if( ( whence != SEEK_SET )
+	 || ( offset < 0 ) )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_IO,
+		 LIBCERROR_IO_ERROR_SEEK_FAILED,
+		 "%s: unable to seek offset.",
+		 function );
+
+		return( -1 );
+	}
+	( (vsmbr_test_bfio_values_t *) io_handle )->offset = offset;
+
+	return( offset );
+}
+
+/* Determines if a test file IO handle is open
+ * Returns 1 if open, 0 if not or -1 on error
+ */
+static int vsmbr_test_bfio_values_is_open(
+           intptr_t *io_handle,
+           libcerror_error_t **error )
+{
+	static char *function = "vsmbr_test_bfio_values_is_open";
+
+	if( ( (vsmbr_test_bfio_values_t *) io_handle )->fail_is_open != 0 )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_IO,
+		 LIBCERROR_IO_ERROR_GENERIC,
+		 "%s: unable to determine if open.",
+		 function );
+
+		return( -1 );
+	}
+	return( ( (vsmbr_test_bfio_values_t *) io_handle )->is_open );
+}
+
+/* Retrieves the size of a test file IO handle
+ * Returns 1 if successful or -1 on error
+ */
+static int vsmbr_test_bfio_values_get_size(
+           intptr_t *io_handle,
+           size64_t *size,
+           libcerror_error_t **error VSMBR_TEST_ATTRIBUTE_UNUSED )
+{
+	VSMBR_TEST_UNREFERENCED_PARAMETER( error )
+
+	*size = (size64_t) ( (vsmbr_test_bfio_values_t *) io_handle )->data_size;
+
+	return( 1 );
+}
+
+/* Creates a test file IO handle of which functions can be made to fail
+ * The handle is not opened
+ * Returns 1 if successful or -1 on error
+ */
+int vsmbr_test_initialize_failing_file_io_handle(
+     libbfio_handle_t **file_io_handle,
+     vsmbr_test_bfio_values_t *values,
+     libcerror_error_t **error )
+{
+	static char *function = "vsmbr_test_initialize_failing_file_io_handle";
+
+	if( values == NULL )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
+		 LIBCERROR_ARGUMENT_ERROR_INVALID_VALUE,
+		 "%s: invalid values.",
+		 function );
+
+		return( -1 );
+	}
+	if( libbfio_handle_initialize(
+	     file_io_handle,
+	     (intptr_t *) values,
+	     &vsmbr_test_bfio_values_free,
+	     NULL,
+	     &vsmbr_test_bfio_values_open,
+	     &vsmbr_test_bfio_values_close,
+	     &vsmbr_test_bfio_values_read,
+	     NULL,
+	     &vsmbr_test_bfio_values_seek_offset,
+	     NULL,
+	     &vsmbr_test_bfio_values_is_open,
+	     &vsmbr_test_bfio_values_get_size,
+	     LIBBFIO_FLAG_IO_HANDLE_MANAGED,
+	     error ) != 1 )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+		 LIBCERROR_RUNTIME_ERROR_INITIALIZE_FAILED,
+		 "%s: unable to create file IO handle.",
+		 function );
+
+		return( -1 );
+	}
+	return( 1 );
 }
 
 /* Creates a synthetic MBR image file with primary and extended partitions

@@ -32,6 +32,41 @@
 extern "C" {
 #endif
 
+typedef struct vsmbr_test_bfio_values vsmbr_test_bfio_values_t;
+
+/* The values of a test file IO handle of which functions can be made to fail
+ */
+struct vsmbr_test_bfio_values
+{
+	/* The data
+	 */
+	const uint8_t *data;
+
+	/* The data size
+	 */
+	size_t data_size;
+
+	/* The current offset
+	 */
+	off64_t offset;
+
+	/* Value to indicate the handle is open
+	 */
+	int is_open;
+
+	/* Value to indicate the is open function should fail
+	 */
+	int fail_is_open;
+
+	/* Value to indicate the close function should fail
+	 */
+	int fail_close;
+
+	/* Value to indicate the free function should fail
+	 */
+	int fail_free;
+};
+
 int vsmbr_test_get_narrow_source(
      const system_character_t *source,
      char *narrow_string,
@@ -56,6 +91,11 @@ int vsmbr_test_open_file_io_handle(
 
 int vsmbr_test_close_file_io_handle(
      libbfio_handle_t **file_io_handle,
+     libcerror_error_t **error );
+
+int vsmbr_test_initialize_failing_file_io_handle(
+     libbfio_handle_t **file_io_handle,
+     vsmbr_test_bfio_values_t *values,
      libcerror_error_t **error );
 
 int vsmbr_test_create_synthetic_mbr_file(

@@ -380,6 +380,98 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the vsmbrtools_getopt_usage_fprint function with a positional argument
+ * that does not fit on the usage line
+ * Returns 1 if successful or 0 if not
+ */
+int vsmbr_test_tools_getopt_usage_fprint_long_argument(
+     void )
+{
+	vsmbrtools_option_t options[] = {
+		{ 'a', NULL, "The alpha option" },
+		{ 0, "a_positional_argument_with_a_name_that_is_longer_than_a_line_of_the_usage_information_text", "The argument" } };
+
+	char output[ 1024 ];
+
+	FILE *stream        = NULL;
+	const char *pointer = NULL;
+	size_t read_count   = 0;
+	int result          = 0;
+
+	stream = tmpfile();
+
+	VSMBR_TEST_ASSERT_IS_NOT_NULL(
+	 "stream",
+	 stream );
+
+	vsmbrtools_getopt_usage_fprint(
+	 stream,
+	 "vsmbrtest",
+	 "The description of the test program.",
+	 options,
+	 2 );
+
+	rewind(
+	 stream );
+
+	read_count = file_stream_read(
+	              stream,
+	              output,
+	              sizeof( output ) - 1 );
+
+	output[ read_count ] = 0;
+
+	/* The argument is printed on a new line
+	 */
+	pointer = narrow_string_search_character(
+	           output,
+	           '[',
+	           read_count );
+
+	VSMBR_TEST_ASSERT_IS_NOT_NULL(
+	 "pointer",
+	 pointer );
+
+	pointer = narrow_string_search_character(
+	           pointer,
+	           '\n',
+	           narrow_string_length(
+	            pointer ) );
+
+	VSMBR_TEST_ASSERT_IS_NOT_NULL(
+	 "pointer",
+	 pointer );
+
+	pointer += 1;
+
+	while( *pointer == ' ' )
+	{
+		pointer++;
+	}
+	result = narrow_string_compare(
+	          pointer,
+	          "a_positional_argument",
+	          21 );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	fclose(
+	 stream );
+
+	return( 1 );
+
+on_error:
+	if( stream != NULL )
+	{
+		fclose(
+		 stream );
+	}
+	return( 0 );
+}
+
 /* The main program
  */
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER )
@@ -402,6 +494,10 @@ int main(
 	VSMBR_TEST_RUN(
 	 "vsmbrtools_getopt_usage_fprint",
 	 vsmbr_test_tools_getopt_usage_fprint );
+
+	VSMBR_TEST_RUN(
+	 "vsmbrtools_getopt_usage_fprint_long_argument",
+	 vsmbr_test_tools_getopt_usage_fprint_long_argument );
 
 	VSMBR_TEST_RUN(
 	 "vsmbrtools_getopt_get_options_string",

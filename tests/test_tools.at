@@ -240,7 +240,7 @@ SETUP_HELPER_FUNCTIONS
 
 RUN_TEST_BINARIES(
   [SKIP_TOOLS_TESTS],
-  [tools_getopt tools_info_handle tools_output tools_signal])
+  [tools_getopt tools_info_handle tools_output tools_signal tools_vsmbrinfo])
 
 RUN_TEST_VSMBRTOOL_AND_COMPARE_STDOUT(
   [vsmbrinfo],

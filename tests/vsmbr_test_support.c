@@ -813,6 +813,294 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the libvsmbr_check_volume_signature functions with data and failing functions
+ * Returns 1 if successful or 0 if not
+ */
+int vsmbr_test_check_volume_signature_errors(
+     void )
+{
+	uint8_t data[ 512 ];
+
+	vsmbr_test_bfio_values_t values;
+
+	libbfio_handle_t *file_io_handle = NULL;
+	libcerror_error_t *error         = NULL;
+	void *memset_result              = NULL;
+	int result                       = 0;
+
+#if defined( HAVE_VSMBR_TEST_MEMORY )
+	int test_number                  = 0;
+#endif
+
+	/* Initialize test
+	 */
+	memset_result = memory_set(
+	                 data,
+	                 0,
+	                 sizeof( data ) );
+
+	VSMBR_TEST_ASSERT_IS_NOT_NULL(
+	 "memset_result",
+	 memset_result );
+
+	memset_result = memory_set(
+	                 &values,
+	                 0,
+	                 sizeof( vsmbr_test_bfio_values_t ) );
+
+	VSMBR_TEST_ASSERT_IS_NOT_NULL(
+	 "memset_result",
+	 memset_result );
+
+	values.data      = data;
+	values.data_size = sizeof( data );
+
+	result = vsmbr_test_initialize_failing_file_io_handle(
+	          &file_io_handle,
+	          &values,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	/* Test a boot signature of which only 1 byte matches
+	 */
+	data[ 510 ] = 0x55;
+
+	result = libvsmbr_check_volume_signature_file_io_handle(
+	          file_io_handle,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "values.is_open",
+	 values.is_open,
+	 0 );
+
+	data[ 510 ] = 0x00;
+	data[ 511 ] = 0xaa;
+
+	result = libvsmbr_check_volume_signature_file_io_handle(
+	          file_io_handle,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "values.is_open",
+	 values.is_open,
+	 0 );
+
+	data[ 510 ] = 0x55;
+
+	result = libvsmbr_check_volume_signature_file_io_handle(
+	          file_io_handle,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "values.is_open",
+	 values.is_open,
+	 0 );
+
+	/* Test data that is too small to contain a boot record
+	 */
+	values.data_size = 511;
+
+	result = libvsmbr_check_volume_signature_file_io_handle(
+	          file_io_handle,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSMBR_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "values.is_open",
+	 values.is_open,
+	 0 );
+
+	values.data_size = 512;
+
+	/* Test with libbfio_handle_is_open failing
+	 */
+	values.fail_is_open = 1;
+
+	result = libvsmbr_check_volume_signature_file_io_handle(
+	          file_io_handle,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSMBR_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	values.fail_is_open = 0;
+
+	/* Test with libbfio_handle_close failing
+	 */
+	values.fail_close = 1;
+
+	result = libvsmbr_check_volume_signature_file_io_handle(
+	          file_io_handle,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSMBR_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	values.fail_close = 0;
+
+	result = libbfio_handle_free(
+	          &file_io_handle,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+#if defined( HAVE_VSMBR_TEST_MEMORY )
+
+	/* Test libvsmbr_check_volume_signature with malloc failing
+	 */
+	result = vsmbr_test_create_synthetic_mbr_file(
+	          _SYSTEM_STRING( "tmp_vsmbr_test_support_errors.raw" ),
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	for( test_number = 0;
+	     test_number < 32;
+	     test_number++ )
+	{
+		vsmbr_test_malloc_attempts_before_fail = test_number;
+
+		result = libvsmbr_check_volume_signature(
+		          "tmp_vsmbr_test_support_errors.raw",
+		          &error );
+
+		if( vsmbr_test_malloc_attempts_before_fail != -1 )
+		{
+			vsmbr_test_malloc_attempts_before_fail = -1;
+
+			break;
+		}
+		VSMBR_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		VSMBR_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	/* The function succeeds when no memory function fails
+	 */
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	vsmbr_test_remove_file(
+	 _SYSTEM_STRING( "tmp_vsmbr_test_support_errors.raw" ) );
+
+#endif /* defined( HAVE_VSMBR_TEST_MEMORY ) */
+
+	return( 1 );
+
+on_error:
+#if defined( HAVE_VSMBR_TEST_MEMORY )
+	vsmbr_test_malloc_attempts_before_fail = -1;
+
+	vsmbr_test_remove_file(
+	 _SYSTEM_STRING( "tmp_vsmbr_test_support_errors.raw" ) );
+
+#endif
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	return( 0 );
+}
+
 /* The main program
  */
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER )
@@ -893,6 +1181,10 @@ int main(
 	VSMBR_TEST_RUN(
 	 "libvsmbr_set_codepage",
 	 vsmbr_test_set_codepage );
+
+	VSMBR_TEST_RUN(
+	 "libvsmbr_check_volume_signature_errors",
+	 vsmbr_test_check_volume_signature_errors );
 
 #if !defined( __BORLANDC__ ) || ( __BORLANDC__ >= 0x0560 )
 

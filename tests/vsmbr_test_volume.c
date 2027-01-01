@@ -2988,6 +2988,2203 @@ on_error:
 
 #endif /* defined( __GNUC__ ) && !defined( LIBVSMBR_DLL_IMPORT ) */
 
+/* Sets a partition entry in a boot record of test image data and its boot signature
+ */
+static void vsmbr_test_volume_set_partition_entry(
+             uint8_t *boot_record_data,
+             int entry_index,
+             uint8_t type,
+             uint32_t start_address_lba,
+             uint32_t number_of_sectors )
+{
+	uint8_t *entry_data = NULL;
+
+	entry_data = &( boot_record_data[ 446 + ( entry_index * 16 ) ] );
+
+	entry_data[ 4 ] = type;
+
+	byte_stream_copy_from_uint32_little_endian(
+	 &( entry_data[ 8 ] ),
+	 start_address_lba );
+
+	byte_stream_copy_from_uint32_little_endian(
+	 &( entry_data[ 12 ] ),
+	 number_of_sectors );
+
+	boot_record_data[ 510 ] = 0x55;
+	boot_record_data[ 511 ] = 0xaa;
+}
+
+/* Creates test image data with a primary partition and 3 logical partitions
+ * The data needs to be able to hold at least 16 sectors
+ * Returns 1 if successful or 0 if not
+ */
+static int vsmbr_test_volume_set_image_data(
+            uint8_t *image_data,
+            size_t image_data_size,
+            uint32_t bytes_per_sector,
+            uint8_t extended_partition_type )
+{
+	if( memory_set(
+	     image_data,
+	     0,
+	     image_data_size ) == NULL )
+	{
+		return( 0 );
+	}
+	/* Master boot record with disk identity: 0x11223344
+	 */
+	byte_stream_copy_from_uint32_little_endian(
+	 &( image_data[ 440 ] ),
+	 0x11223344UL );
+
+	vsmbr_test_volume_set_partition_entry(
+	 image_data,
+	 0,
+	 0x83,
+	 1,
+	 1 );
+
+	vsmbr_test_volume_set_partition_entry(
+	 image_data,
+	 1,
+	 extended_partition_type,
+	 2,
+	 14 );
+
+	/* Extended partition record in sector 2
+	 * Inside an extended partition record type 0x0f is not an extended partition
+	 */
+	vsmbr_test_volume_set_partition_entry(
+	 &( image_data[ 2 * bytes_per_sector ] ),
+	 0,
+	 0x0f,
+	 1,
+	 1 );
+
+	vsmbr_test_volume_set_partition_entry(
+	 &( image_data[ 2 * bytes_per_sector ] ),
+	 1,
+	 0x05,
+	 3,
+	 3 );
+
+	/* Extended partition record in sector 5
+	 */
+	vsmbr_test_volume_set_partition_entry(
+	 &( image_data[ 5 * bytes_per_sector ] ),
+	 0,
+	 0x07,
+	 1,
+	 2 );
+
+	/* The start address of the next record is relative to the first extended
+	 * partition record and not to the previous one
+	 */
+	vsmbr_test_volume_set_partition_entry(
+	 &( image_data[ 5 * bytes_per_sector ] ),
+	 1,
+	 0x05,
+	 7,
+	 2 );
+
+	/* Extended partition record in sector 9
+	 */
+	vsmbr_test_volume_set_partition_entry(
+	 &( image_data[ 9 * bytes_per_sector ] ),
+	 0,
+	 0x0b,
+	 1,
+	 1 );
+
+	/* Mark the first byte of every partition
+	 */
+	image_data[ 1 * bytes_per_sector ] = 'A';
+	image_data[ 3 * bytes_per_sector ] = 'B';
+	image_data[ 6 * bytes_per_sector ] = 'C';
+	image_data[ 10 * bytes_per_sector ] = 'D';
+
+	return( 1 );
+}
+
+/* Tests the values of the partitions of volumes with different sector sizes
+ * Returns 1 if successful or 0 if not
+ */
+int vsmbr_test_volume_open_partition_values(
+     void )
+{
+	static uint8_t image_data[ 16 * 4096 ];
+
+	const uint32_t bytes_per_sector_values[ 4 ] = { 512, 1024, 2048, 4096 };
+	const uint8_t expected_types[ 4 ]           = { 0x83, 0x0f, 0x07, 0x0b };
+	const uint32_t expected_sectors[ 4 ]        = { 1, 3, 6, 10 };
+	const uint32_t expected_sizes[ 4 ]          = { 1, 1, 2, 1 };
+	const char expected_markers[ 4 ]            = { 'A', 'B', 'C', 'D' };
+	uint8_t marker                              = 0;
+
+	libbfio_handle_t *file_io_handle            = NULL;
+	libcerror_error_t *error                    = NULL;
+	libvsmbr_partition_t *partition             = NULL;
+	libvsmbr_volume_t *volume                   = NULL;
+	off64_t volume_offset                       = 0;
+	size64_t size                               = 0;
+	ssize_t read_count                          = 0;
+	uint32_t bytes_per_sector                   = 0;
+	uint32_t disk_identity                      = 0;
+	uint8_t type                                = 0;
+	int number_of_partitions                    = 0;
+	int partition_index                         = 0;
+	int result                                  = 0;
+	int test_number                             = 0;
+
+	for( test_number = 0;
+	     test_number < 4;
+	     test_number++ )
+	{
+		result = vsmbr_test_volume_set_image_data(
+		          image_data,
+		          sizeof( image_data ),
+		          bytes_per_sector_values[ test_number ],
+		          (uint8_t) ( ( ( test_number % 2 ) == 0 ) ? 0x05 : 0x0f ) );
+
+		VSMBR_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = vsmbr_test_open_file_io_handle(
+		          &file_io_handle,
+		          image_data,
+		          sizeof( image_data ),
+		          &error );
+
+		VSMBR_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		VSMBR_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		result = libvsmbr_volume_initialize(
+		          &volume,
+		          &error );
+
+		VSMBR_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		VSMBR_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		result = libvsmbr_volume_open_file_io_handle(
+		          volume,
+		          file_io_handle,
+		          LIBVSMBR_OPEN_READ,
+		          &error );
+
+		VSMBR_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		VSMBR_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		result = libvsmbr_volume_get_bytes_per_sector(
+		          volume,
+		          &bytes_per_sector,
+		          &error );
+
+		VSMBR_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		VSMBR_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		VSMBR_TEST_ASSERT_EQUAL_UINT32(
+		 "bytes_per_sector",
+		 bytes_per_sector,
+		 bytes_per_sector_values[ test_number ] );
+
+		result = libvsmbr_volume_get_disk_identity(
+		          volume,
+		          &disk_identity,
+		          &error );
+
+		VSMBR_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		VSMBR_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		VSMBR_TEST_ASSERT_EQUAL_UINT32(
+		 "disk_identity",
+		 disk_identity,
+		 (uint32_t) 0x11223344UL );
+
+		result = libvsmbr_volume_get_number_of_partitions(
+		          volume,
+		          &number_of_partitions,
+		          &error );
+
+		VSMBR_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		VSMBR_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		VSMBR_TEST_ASSERT_EQUAL_INT(
+		 "number_of_partitions",
+		 number_of_partitions,
+		 4 );
+
+		for( partition_index = 0;
+		     partition_index < 4;
+		     partition_index++ )
+		{
+			result = libvsmbr_volume_get_partition_by_index(
+			          volume,
+			          partition_index,
+			          &partition,
+			          &error );
+
+			VSMBR_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			VSMBR_TEST_ASSERT_IS_NULL(
+			 "error",
+			 error );
+
+			result = libvsmbr_partition_get_type(
+			          partition,
+			          &type,
+			          &error );
+
+			VSMBR_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			VSMBR_TEST_ASSERT_IS_NULL(
+			 "error",
+			 error );
+
+			VSMBR_TEST_ASSERT_EQUAL_UINT8(
+			 "type",
+			 type,
+			 expected_types[ partition_index ] );
+
+			result = libvsmbr_partition_get_volume_offset(
+			          partition,
+			          &volume_offset,
+			          &error );
+
+			VSMBR_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			VSMBR_TEST_ASSERT_IS_NULL(
+			 "error",
+			 error );
+
+			VSMBR_TEST_ASSERT_EQUAL_INT64(
+			 "volume_offset",
+			 volume_offset,
+			 (int64_t) expected_sectors[ partition_index ] * bytes_per_sector );
+
+			result = libvsmbr_partition_get_size(
+			          partition,
+			          &size,
+			          &error );
+
+			VSMBR_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			VSMBR_TEST_ASSERT_IS_NULL(
+			 "error",
+			 error );
+
+			VSMBR_TEST_ASSERT_EQUAL_UINT64(
+			 "size",
+			 size,
+			 (uint64_t) expected_sizes[ partition_index ] * bytes_per_sector );
+
+			read_count = libvsmbr_partition_read_buffer(
+			              partition,
+			              &marker,
+			              1,
+			              &error );
+
+			VSMBR_TEST_ASSERT_EQUAL_SSIZE(
+			 "read_count",
+			 read_count,
+			 (ssize_t) 1 );
+
+			VSMBR_TEST_ASSERT_IS_NULL(
+			 "error",
+			 error );
+
+			VSMBR_TEST_ASSERT_EQUAL_UINT8(
+			 "marker",
+			 marker,
+			 (uint8_t) expected_markers[ partition_index ] );
+
+			result = libvsmbr_partition_free(
+			          &partition,
+			          &error );
+
+			VSMBR_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			VSMBR_TEST_ASSERT_IS_NULL(
+			 "error",
+			 error );
+		}
+		result = libvsmbr_volume_free(
+		          &volume,
+		          &error );
+
+		VSMBR_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		VSMBR_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		result = vsmbr_test_close_file_io_handle(
+		          &file_io_handle,
+		          &error );
+
+		VSMBR_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 0 );
+
+		VSMBR_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+	}
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( partition != NULL )
+	{
+		libvsmbr_partition_free(
+		 &partition,
+		 NULL );
+	}
+	if( volume != NULL )
+	{
+		libvsmbr_volume_free(
+		 &volume,
+		 NULL );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	return( 0 );
+}
+
+/* Tests the libvsmbr_volume functions with a file IO handle that fails
+ * Returns 1 if successful or 0 if not
+ */
+int vsmbr_test_volume_file_io_handle_errors(
+     void )
+{
+	uint8_t image_data[ 16 * 512 ];
+
+	vsmbr_test_bfio_values_t values;
+
+	libbfio_handle_t *file_io_handle = NULL;
+	libcerror_error_t *error         = NULL;
+	libvsmbr_volume_t *volume        = NULL;
+	void *memset_result              = NULL;
+	int result                       = 0;
+
+	/* Initialize test
+	 */
+	result = vsmbr_test_volume_set_image_data(
+	          image_data,
+	          sizeof( image_data ),
+	          512,
+	          0x05 );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	memset_result = memory_set(
+	                 &values,
+	                 0,
+	                 sizeof( vsmbr_test_bfio_values_t ) );
+
+	VSMBR_TEST_ASSERT_IS_NOT_NULL(
+	 "memset_result",
+	 memset_result );
+
+	values.data      = image_data;
+	values.data_size = sizeof( image_data );
+
+	result = vsmbr_test_initialize_failing_file_io_handle(
+	          &file_io_handle,
+	          &values,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libvsmbr_volume_initialize(
+	          &volume,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	/* Test open with invalid arguments
+	 */
+	result = libvsmbr_volume_open_file_io_handle(
+	          volume,
+	          NULL,
+	          LIBVSMBR_OPEN_READ,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSMBR_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libvsmbr_volume_open_file_io_handle(
+	          volume,
+	          file_io_handle,
+	          0,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSMBR_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libvsmbr_volume_open_file_io_handle(
+	          volume,
+	          file_io_handle,
+	          LIBVSMBR_OPEN_WRITE,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSMBR_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "values.is_open",
+	 values.is_open,
+	 0 );
+
+	/* Test open with libbfio_handle_is_open failing
+	 */
+	values.fail_is_open = 1;
+
+	result = libvsmbr_volume_open_file_io_handle(
+	          volume,
+	          file_io_handle,
+	          LIBVSMBR_OPEN_READ,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSMBR_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	values.fail_is_open = 0;
+
+	/* Test that a handle opened by the library is closed when reading fails
+	 */
+	image_data[ 510 ] = 0;
+
+	result = libvsmbr_volume_open_file_io_handle(
+	          volume,
+	          file_io_handle,
+	          LIBVSMBR_OPEN_READ,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSMBR_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "values.is_open",
+	 values.is_open,
+	 0 );
+
+	image_data[ 510 ] = 0x55;
+
+	/* Test close with libbfio_handle_close failing
+	 */
+	result = libvsmbr_volume_open_file_io_handle(
+	          volume,
+	          file_io_handle,
+	          LIBVSMBR_OPEN_READ,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	values.fail_close = 1;
+
+	result = libvsmbr_volume_close(
+	          volume,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSMBR_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	values.fail_close = 0;
+
+	/* Test free with libbfio_handle_close failing in libvsmbr_volume_close
+	 */
+	result = libvsmbr_volume_open_file_io_handle(
+	          volume,
+	          file_io_handle,
+	          LIBVSMBR_OPEN_READ,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	values.fail_close = 1;
+
+	result = libvsmbr_volume_free(
+	          &volume,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSMBR_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "volume",
+	 volume );
+
+	values.fail_close = 0;
+
+#if defined( __GNUC__ ) && !defined( LIBVSMBR_DLL_IMPORT )
+
+	/* Test close with libbfio_handle_free failing on a handle created by the library
+	 * The handle is marked as created by the library to have the volume free it
+	 */
+	result = libvsmbr_volume_initialize(
+	          &volume,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libvsmbr_volume_open_file_io_handle(
+	          volume,
+	          file_io_handle,
+	          LIBVSMBR_OPEN_READ,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	( (libvsmbr_internal_volume_t *) volume )->file_io_handle_created_in_library = 1;
+
+	/* The volume takes over ownership of the handle
+	 */
+	file_io_handle   = NULL;
+	values.fail_free = 1;
+
+	result = libvsmbr_volume_close(
+	          volume,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSMBR_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libvsmbr_volume_free(
+	          &volume,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+#endif /* defined( __GNUC__ ) && !defined( LIBVSMBR_DLL_IMPORT ) */
+
+	/* Clean up
+	 */
+	if( volume != NULL )
+	{
+		result = libvsmbr_volume_free(
+		          &volume,
+		          &error );
+
+		VSMBR_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		VSMBR_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+	}
+	if( file_io_handle != NULL )
+	{
+		result = libbfio_handle_free(
+		          &file_io_handle,
+		          &error );
+
+		VSMBR_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		VSMBR_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+	}
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( volume != NULL )
+	{
+		libvsmbr_volume_free(
+		 &volume,
+		 NULL );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#if defined( HAVE_VSMBR_TEST_MEMORY )
+
+/* Tests the libvsmbr_volume functions with memory functions that fail
+ * Returns 1 if successful or 0 if not
+ */
+int vsmbr_test_volume_memory_errors(
+     void )
+{
+	uint8_t image_data[ 16 * 512 ];
+
+	libbfio_handle_t *file_io_handle = NULL;
+	libcerror_error_t *error         = NULL;
+	libvsmbr_partition_t *partition  = NULL;
+	libvsmbr_volume_t *volume        = NULL;
+	int result                       = 0;
+	int test_number                  = 0;
+
+	/* Initialize test
+	 */
+	result = vsmbr_test_volume_set_image_data(
+	          image_data,
+	          sizeof( image_data ),
+	          512,
+	          0x05 );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = vsmbr_test_open_file_io_handle(
+	          &file_io_handle,
+	          image_data,
+	          sizeof( image_data ),
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libvsmbr_volume_initialize(
+	          &volume,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	/* Test libvsmbr_volume_open_file_io_handle with malloc failing
+	 */
+	for( test_number = 0;
+	     test_number < 128;
+	     test_number++ )
+	{
+		vsmbr_test_malloc_attempts_before_fail = test_number;
+
+		result = libvsmbr_volume_open_file_io_handle(
+		          volume,
+		          file_io_handle,
+		          LIBVSMBR_OPEN_READ,
+		          &error );
+
+		if( vsmbr_test_malloc_attempts_before_fail != -1 )
+		{
+			vsmbr_test_malloc_attempts_before_fail = -1;
+
+			break;
+		}
+		VSMBR_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		VSMBR_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+
+		/* Use a new volume for every test
+		 */
+		result = libvsmbr_volume_free(
+		          &volume,
+		          &error );
+
+		VSMBR_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		VSMBR_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		result = libvsmbr_volume_initialize(
+		          &volume,
+		          &error );
+
+		VSMBR_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		VSMBR_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+	}
+	/* The function succeeds when no memory function fails
+	 */
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	/* Test libvsmbr_volume_get_partition_by_index with malloc failing
+	 */
+	for( test_number = 0;
+	     test_number < 128;
+	     test_number++ )
+	{
+		vsmbr_test_malloc_attempts_before_fail = test_number;
+
+		result = libvsmbr_volume_get_partition_by_index(
+		          volume,
+		          0,
+		          &partition,
+		          &error );
+
+		if( vsmbr_test_malloc_attempts_before_fail != -1 )
+		{
+			vsmbr_test_malloc_attempts_before_fail = -1;
+
+			break;
+		}
+		VSMBR_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		VSMBR_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+
+		VSMBR_TEST_ASSERT_IS_NULL(
+		 "partition",
+		 partition );
+	}
+	/* The function succeeds when no memory function fails
+	 */
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libvsmbr_partition_free(
+	          &partition,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	/* Test libvsmbr_volume_close with memset failing in libvsmbr_io_handle_clear
+	 */
+	vsmbr_test_memset_attempts_before_fail = 0;
+
+	result = libvsmbr_volume_close(
+	          volume,
+	          &error );
+
+	if( vsmbr_test_memset_attempts_before_fail != -1 )
+	{
+		vsmbr_test_memset_attempts_before_fail = -1;
+	}
+	else
+	{
+		VSMBR_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		VSMBR_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	result = libvsmbr_volume_free(
+	          &volume,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = vsmbr_test_close_file_io_handle(
+	          &file_io_handle,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = vsmbr_test_create_synthetic_mbr_file(
+	          _SYSTEM_STRING( "tmp_vsmbr_test_volume_memory.raw" ),
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libvsmbr_volume_initialize(
+	          &volume,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	/* Test libvsmbr_volume_open with malloc failing
+	 */
+	for( test_number = 0;
+	     test_number < 128;
+	     test_number++ )
+	{
+		vsmbr_test_malloc_attempts_before_fail = test_number;
+
+		result = libvsmbr_volume_open(
+		          volume,
+		          "tmp_vsmbr_test_volume_memory.raw",
+		          LIBVSMBR_OPEN_READ,
+		          &error );
+
+		if( vsmbr_test_malloc_attempts_before_fail != -1 )
+		{
+			vsmbr_test_malloc_attempts_before_fail = -1;
+
+			break;
+		}
+		VSMBR_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		VSMBR_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+
+		/* Use a new volume for every test
+		 */
+		result = libvsmbr_volume_free(
+		          &volume,
+		          &error );
+
+		VSMBR_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		VSMBR_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		result = libvsmbr_volume_initialize(
+		          &volume,
+		          &error );
+
+		VSMBR_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		VSMBR_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+	}
+	/* The function succeeds when no memory function fails
+	 */
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libvsmbr_volume_free(
+	          &volume,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	vsmbr_test_remove_file(
+	 _SYSTEM_STRING( "tmp_vsmbr_test_volume_memory.raw" ) );
+
+	return( 1 );
+
+on_error:
+	vsmbr_test_malloc_attempts_before_fail = -1;
+	vsmbr_test_memset_attempts_before_fail = -1;
+
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( partition != NULL )
+	{
+		libvsmbr_partition_free(
+		 &partition,
+		 NULL );
+	}
+	if( volume != NULL )
+	{
+		libvsmbr_volume_free(
+		 &volume,
+		 NULL );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	vsmbr_test_remove_file(
+	 _SYSTEM_STRING( "tmp_vsmbr_test_volume_memory.raw" ) );
+
+	return( 0 );
+}
+
+#endif /* defined( HAVE_VSMBR_TEST_MEMORY ) */
+
+#if defined( HAVE_VSMBR_TEST_RWLOCK_HOOK )
+
+/* Tests the libvsmbr_volume functions with read/write lock functions that fail
+ * Returns 1 if successful or 0 if not
+ */
+int vsmbr_test_volume_rwlock_errors(
+     void )
+{
+	uint8_t image_data[ 16 * 512 ];
+
+	libbfio_handle_t *file_io_handle = NULL;
+	libcerror_error_t *error         = NULL;
+	libvsmbr_volume_t *volume        = NULL;
+	int result                       = 0;
+
+#if defined( HAVE_PTHREAD_RWLOCK_UNLOCK_HOOK )
+	uint32_t value_32bit             = 0;
+	int number_of_partitions         = 0;
+#endif
+
+	/* Initialize test
+	 */
+	result = vsmbr_test_volume_set_image_data(
+	          image_data,
+	          sizeof( image_data ),
+	          512,
+	          0x05 );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = vsmbr_test_open_file_io_handle(
+	          &file_io_handle,
+	          image_data,
+	          sizeof( image_data ),
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libvsmbr_volume_initialize(
+	          &volume,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	/* Test libvsmbr_volume_open_file_io_handle with pthread_rwlock_wrlock failing
+	 */
+	vsmbr_test_pthread_rwlock_wrlock_attempts_before_fail = 0;
+
+	result = libvsmbr_volume_open_file_io_handle(
+	          volume,
+	          file_io_handle,
+	          LIBVSMBR_OPEN_READ,
+	          &error );
+
+	if( vsmbr_test_pthread_rwlock_wrlock_attempts_before_fail != -1 )
+	{
+		vsmbr_test_pthread_rwlock_wrlock_attempts_before_fail = -1;
+	}
+	else
+	{
+		VSMBR_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		VSMBR_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	result = libvsmbr_volume_free(
+	          &volume,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libvsmbr_volume_initialize(
+	          &volume,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libvsmbr_volume_open_file_io_handle(
+	          volume,
+	          file_io_handle,
+	          LIBVSMBR_OPEN_READ,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+#if defined( HAVE_PTHREAD_RWLOCK_UNLOCK_HOOK )
+
+	/* Test libvsmbr_volume_get_bytes_per_sector with pthread_rwlock_unlock failing
+	 */
+	vsmbr_test_pthread_rwlock_unlock_attempts_before_fail = 0;
+
+	result = libvsmbr_volume_get_bytes_per_sector(
+	          volume,
+	          &value_32bit,
+	          &error );
+
+	if( vsmbr_test_pthread_rwlock_unlock_attempts_before_fail != -1 )
+	{
+		vsmbr_test_pthread_rwlock_unlock_attempts_before_fail = -1;
+	}
+	else
+	{
+		VSMBR_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		VSMBR_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	/* Test libvsmbr_volume_get_disk_identity with pthread_rwlock_unlock failing
+	 */
+	vsmbr_test_pthread_rwlock_unlock_attempts_before_fail = 0;
+
+	result = libvsmbr_volume_get_disk_identity(
+	          volume,
+	          &value_32bit,
+	          &error );
+
+	if( vsmbr_test_pthread_rwlock_unlock_attempts_before_fail != -1 )
+	{
+		vsmbr_test_pthread_rwlock_unlock_attempts_before_fail = -1;
+	}
+	else
+	{
+		VSMBR_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		VSMBR_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	/* Test libvsmbr_volume_get_number_of_partitions with pthread_rwlock_unlock failing
+	 */
+	vsmbr_test_pthread_rwlock_unlock_attempts_before_fail = 0;
+
+	result = libvsmbr_volume_get_number_of_partitions(
+	          volume,
+	          &number_of_partitions,
+	          &error );
+
+	if( vsmbr_test_pthread_rwlock_unlock_attempts_before_fail != -1 )
+	{
+		vsmbr_test_pthread_rwlock_unlock_attempts_before_fail = -1;
+	}
+	else
+	{
+		VSMBR_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		VSMBR_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+#endif /* defined( HAVE_PTHREAD_RWLOCK_UNLOCK_HOOK ) */
+
+	/* Test libvsmbr_volume_close with pthread_rwlock_wrlock failing
+	 */
+	vsmbr_test_pthread_rwlock_wrlock_attempts_before_fail = 0;
+
+	result = libvsmbr_volume_close(
+	          volume,
+	          &error );
+
+	if( vsmbr_test_pthread_rwlock_wrlock_attempts_before_fail != -1 )
+	{
+		vsmbr_test_pthread_rwlock_wrlock_attempts_before_fail = -1;
+	}
+	else
+	{
+		VSMBR_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		VSMBR_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+#if defined( HAVE_PTHREAD_RWLOCK_UNLOCK_HOOK )
+
+	/* Test libvsmbr_volume_close with pthread_rwlock_unlock failing
+	 */
+	vsmbr_test_pthread_rwlock_unlock_attempts_before_fail = 0;
+
+	result = libvsmbr_volume_close(
+	          volume,
+	          &error );
+
+	if( vsmbr_test_pthread_rwlock_unlock_attempts_before_fail != -1 )
+	{
+		vsmbr_test_pthread_rwlock_unlock_attempts_before_fail = -1;
+	}
+	else
+	{
+		VSMBR_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		VSMBR_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+#endif /* defined( HAVE_PTHREAD_RWLOCK_UNLOCK_HOOK ) */
+
+	result = libvsmbr_volume_free(
+	          &volume,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libvsmbr_volume_initialize(
+	          &volume,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	/* Test libvsmbr_volume_set_bytes_per_sector with pthread_rwlock_wrlock failing
+	 */
+	vsmbr_test_pthread_rwlock_wrlock_attempts_before_fail = 0;
+
+	result = libvsmbr_volume_set_bytes_per_sector(
+	          volume,
+	          512,
+	          &error );
+
+	if( vsmbr_test_pthread_rwlock_wrlock_attempts_before_fail != -1 )
+	{
+		vsmbr_test_pthread_rwlock_wrlock_attempts_before_fail = -1;
+	}
+	else
+	{
+		VSMBR_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		VSMBR_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+#if defined( HAVE_PTHREAD_RWLOCK_UNLOCK_HOOK )
+
+	/* Test libvsmbr_volume_set_bytes_per_sector with pthread_rwlock_unlock failing
+	 */
+	vsmbr_test_pthread_rwlock_unlock_attempts_before_fail = 0;
+
+	result = libvsmbr_volume_set_bytes_per_sector(
+	          volume,
+	          512,
+	          &error );
+
+	if( vsmbr_test_pthread_rwlock_unlock_attempts_before_fail != -1 )
+	{
+		vsmbr_test_pthread_rwlock_unlock_attempts_before_fail = -1;
+	}
+	else
+	{
+		VSMBR_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		VSMBR_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+#endif /* defined( HAVE_PTHREAD_RWLOCK_UNLOCK_HOOK ) */
+
+	/* Test libvsmbr_volume_free with pthread_rwlock_destroy failing
+	 */
+	vsmbr_test_pthread_rwlock_destroy_attempts_before_fail = 0;
+
+	result = libvsmbr_volume_free(
+	          &volume,
+	          &error );
+
+	if( vsmbr_test_pthread_rwlock_destroy_attempts_before_fail != -1 )
+	{
+		vsmbr_test_pthread_rwlock_destroy_attempts_before_fail = -1;
+	}
+	else
+	{
+		VSMBR_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		VSMBR_TEST_ASSERT_IS_NULL(
+		 "volume",
+		 volume );
+
+		VSMBR_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	result = vsmbr_test_close_file_io_handle(
+	          &file_io_handle,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( volume != NULL )
+	{
+		libvsmbr_volume_free(
+		 &volume,
+		 NULL );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#endif /* defined( HAVE_VSMBR_TEST_RWLOCK_HOOK ) */
+
+#if defined( __GNUC__ ) && !defined( LIBVSMBR_DLL_IMPORT )
+
+/* Tests the libvsmbr_volume functions with invalid internal values and extended partition records
+ * Returns 1 if successful or 0 if not
+ */
+int vsmbr_test_internal_volume_errors(
+     void )
+{
+	uint8_t image_data[ 16 * 512 ];
+
+	libbfio_handle_t *file_io_handle    = NULL;
+	libcerror_error_t *error            = NULL;
+	libvsmbr_boot_record_t *boot_record = NULL;
+	libcdata_array_t *partitions        = NULL;
+	libvsmbr_io_handle_t *io_handle     = NULL;
+	libvsmbr_partition_t *partition     = NULL;
+	libvsmbr_volume_t *volume           = NULL;
+	uint32_t value_32bit                = 0;
+	int result                          = 0;
+
+	/* Initialize test
+	 */
+	result = vsmbr_test_volume_set_image_data(
+	          image_data,
+	          sizeof( image_data ),
+	          512,
+	          0x05 );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libvsmbr_volume_initialize(
+	          &volume,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	/* Test functions with a volume without an IO handle
+	 */
+	io_handle = ( (libvsmbr_internal_volume_t *) volume )->io_handle;
+
+	( (libvsmbr_internal_volume_t *) volume )->io_handle = NULL;
+
+	result = libvsmbr_volume_signal_abort(
+	          volume,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSMBR_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libvsmbr_volume_get_bytes_per_sector(
+	          volume,
+	          &value_32bit,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSMBR_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libvsmbr_volume_set_bytes_per_sector(
+	          volume,
+	          512,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSMBR_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	( (libvsmbr_internal_volume_t *) volume )->io_handle = io_handle;
+
+	/* Test libvsmbr_volume_close with libcdata_array_empty failing
+	 */
+	result = vsmbr_test_open_file_io_handle(
+	          &file_io_handle,
+	          image_data,
+	          sizeof( image_data ),
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libvsmbr_volume_open_file_io_handle(
+	          volume,
+	          file_io_handle,
+	          LIBVSMBR_OPEN_READ,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	partitions = ( (libvsmbr_internal_volume_t *) volume )->partitions;
+
+	( (libvsmbr_internal_volume_t *) volume )->partitions = NULL;
+
+	result = libvsmbr_volume_close(
+	          volume,
+	          &error );
+
+	( (libvsmbr_internal_volume_t *) volume )->partitions = partitions;
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSMBR_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = vsmbr_test_close_file_io_handle(
+	          &file_io_handle,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	/* Test libvsmbr_volume_get_partition_by_index with partition value already set
+	 */
+	partition = (libvsmbr_partition_t *) 0x12345678UL;
+
+	result = libvsmbr_volume_get_partition_by_index(
+	          volume,
+	          0,
+	          &partition,
+	          &error );
+
+	partition = NULL;
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSMBR_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libvsmbr_volume_free(
+	          &volume,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libvsmbr_volume_initialize(
+	          &volume,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	/* Test an invalid second extended partition record, a missing boot signature
+	 */
+	image_data[ ( 5 * 512 ) + 510 ] = 0;
+
+	result = vsmbr_test_open_file_io_handle(
+	          &file_io_handle,
+	          image_data,
+	          sizeof( image_data ),
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libvsmbr_volume_open_file_io_handle(
+	          volume,
+	          file_io_handle,
+	          LIBVSMBR_OPEN_READ,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSMBR_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libvsmbr_volume_free(
+	          &volume,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libvsmbr_volume_initialize(
+	          &volume,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	/* Test extended partition records that refer to each other, which
+	 * is stopped by the maximum recursion depth
+	 */
+	image_data[ ( 5 * 512 ) + 510 ] = 0x55;
+
+	vsmbr_test_volume_set_partition_entry(
+	 &( image_data[ 5 * 512 ] ),
+	 1,
+	 0x05,
+	 0,
+	 2 );
+
+	result = libvsmbr_volume_open_file_io_handle(
+	          volume,
+	          file_io_handle,
+	          LIBVSMBR_OPEN_READ,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSMBR_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = vsmbr_test_close_file_io_handle(
+	          &file_io_handle,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libvsmbr_volume_free(
+	          &volume,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	/* Test libvsmbr_internal_volume_read_partition_entries with missing partition entries
+	 */
+	result = libvsmbr_volume_initialize(
+	          &volume,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libvsmbr_boot_record_initialize(
+	          &boot_record,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcdata_array_resize(
+	          boot_record->partition_entries,
+	          4,
+	          NULL,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libvsmbr_internal_volume_read_partition_entries(
+	          (libvsmbr_internal_volume_t *) volume,
+	          NULL,
+	          0,
+	          boot_record,
+	          1,
+	          0,
+	          0,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSMBR_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libvsmbr_boot_record_free(
+	          &boot_record,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+#if defined( HAVE_VSMBR_TEST_MEMORY )
+
+	/* Test libvsmbr_internal_volume_read_partition_entries with realloc failing
+	 * in libcdata_array_append_entry, the partitions array is filled up to its
+	 * allocated number of entries first
+	 */
+	result = vsmbr_test_volume_set_image_data(
+	          image_data,
+	          sizeof( image_data ),
+	          512,
+	          0x00 );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libvsmbr_boot_record_initialize(
+	          &boot_record,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libvsmbr_boot_record_read_data(
+	          boot_record,
+	          image_data,
+	          512,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcdata_array_resize(
+	          ( (libvsmbr_internal_volume_t *) volume )->partitions,
+	          16,
+	          NULL,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	vsmbr_test_realloc_attempts_before_fail = 0;
+
+	result = libvsmbr_internal_volume_read_partition_entries(
+	          (libvsmbr_internal_volume_t *) volume,
+	          NULL,
+	          0,
+	          boot_record,
+	          1,
+	          0,
+	          0,
+	          &error );
+
+	if( vsmbr_test_realloc_attempts_before_fail != -1 )
+	{
+		vsmbr_test_realloc_attempts_before_fail = -1;
+	}
+	else
+	{
+		VSMBR_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		VSMBR_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	result = libvsmbr_boot_record_free(
+	          &boot_record,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+#endif /* defined( HAVE_VSMBR_TEST_MEMORY ) */
+
+	/* Clean up
+	 */
+	result = libvsmbr_volume_free(
+	          &volume,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( boot_record != NULL )
+	{
+		libvsmbr_boot_record_free(
+		 &boot_record,
+		 NULL );
+	}
+	if( volume != NULL )
+	{
+		libvsmbr_volume_free(
+		 &volume,
+		 NULL );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#endif /* defined( __GNUC__ ) && !defined( LIBVSMBR_DLL_IMPORT ) */
+
 /* The main program
  */
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER )
@@ -3071,6 +5268,38 @@ int main(
 	VSMBR_TEST_RUN(
 	 "libvsmbr_volume_set_bytes_per_sector",
 	 vsmbr_test_volume_set_bytes_per_sector );
+
+	VSMBR_TEST_RUN(
+	 "libvsmbr_volume_open_partition_values",
+	 vsmbr_test_volume_open_partition_values );
+
+	VSMBR_TEST_RUN(
+	 "libvsmbr_volume_file_io_handle_errors",
+	 vsmbr_test_volume_file_io_handle_errors );
+
+#if defined( HAVE_VSMBR_TEST_MEMORY )
+
+	VSMBR_TEST_RUN(
+	 "libvsmbr_volume_memory_errors",
+	 vsmbr_test_volume_memory_errors );
+
+#endif /* defined( HAVE_VSMBR_TEST_MEMORY ) */
+
+#if defined( HAVE_VSMBR_TEST_RWLOCK_HOOK )
+
+	VSMBR_TEST_RUN(
+	 "libvsmbr_volume_rwlock_errors",
+	 vsmbr_test_volume_rwlock_errors );
+
+#endif /* defined( HAVE_VSMBR_TEST_RWLOCK_HOOK ) */
+
+#if defined( __GNUC__ ) && !defined( LIBVSMBR_DLL_IMPORT )
+
+	VSMBR_TEST_RUN(
+	 "libvsmbr_internal_volume_errors",
+	 vsmbr_test_internal_volume_errors );
+
+#endif /* defined( __GNUC__ ) && !defined( LIBVSMBR_DLL_IMPORT ) */
 
 #if !defined( __BORLANDC__ ) || ( __BORLANDC__ >= 0x0560 )
 	if( source != NULL )

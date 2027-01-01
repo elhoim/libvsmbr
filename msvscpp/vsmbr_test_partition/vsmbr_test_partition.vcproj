@@ -237,6 +237,10 @@
 				RelativePath="..\..\tests\vsmbr_test_rwlock.h"
 				>
 			</File>
+			<File
+				RelativePath="..\..\tests\vsmbr_test_unused.h"
+				>
+			</File>
 		</Filter>
 		<Filter
 			Name="Resource Files"

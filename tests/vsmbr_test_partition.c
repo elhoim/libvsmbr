@@ -44,6 +44,7 @@
 #include "vsmbr_test_macros.h"
 #include "vsmbr_test_memory.h"
 #include "vsmbr_test_rwlock.h"
+#include "vsmbr_test_unused.h"
 
 #include "../libvsmbr/libvsmbr_io_handle.h"
 #include "../libvsmbr/libvsmbr_partition.h"
@@ -219,7 +220,7 @@ int vsmbr_test_partition_initialize(
 	int result                                    = 0;
 
 #if defined( HAVE_VSMBR_TEST_MEMORY )
-	int number_of_malloc_fail_tests               = 8;
+	int number_of_malloc_fail_tests               = 32;
 	int number_of_memset_fail_tests               = 1;
 	int test_number                               = 0;
 #endif
@@ -2834,6 +2835,413 @@ on_error:
 	return( 0 );
 }
 
+#if defined( __GNUC__ ) && !defined( LIBVSMBR_DLL_IMPORT )
+
+/* Reads element data but stores no sector data in the cache
+ * Returns 1 if successful or -1 on error
+ */
+static int vsmbr_test_partition_read_element_data_without_value(
+            intptr_t *data_handle VSMBR_TEST_ATTRIBUTE_UNUSED,
+            intptr_t *file_io_handle,
+            libfdata_vector_t *vector,
+            libfdata_cache_t *cache,
+            int element_index,
+            int element_data_file_index VSMBR_TEST_ATTRIBUTE_UNUSED,
+            off64_t element_data_offset VSMBR_TEST_ATTRIBUTE_UNUSED,
+            size64_t element_data_size VSMBR_TEST_ATTRIBUTE_UNUSED,
+            uint32_t element_data_flags VSMBR_TEST_ATTRIBUTE_UNUSED,
+            uint8_t read_flags VSMBR_TEST_ATTRIBUTE_UNUSED,
+            libcerror_error_t **error )
+{
+	VSMBR_TEST_UNREFERENCED_PARAMETER( data_handle )
+	VSMBR_TEST_UNREFERENCED_PARAMETER( element_data_file_index )
+	VSMBR_TEST_UNREFERENCED_PARAMETER( element_data_offset )
+	VSMBR_TEST_UNREFERENCED_PARAMETER( element_data_size )
+	VSMBR_TEST_UNREFERENCED_PARAMETER( element_data_flags )
+	VSMBR_TEST_UNREFERENCED_PARAMETER( read_flags )
+
+	return( libfdata_vector_set_element_value_by_index(
+	         vector,
+	         file_io_handle,
+	         cache,
+	         element_index,
+	         NULL,
+	         NULL,
+	         0,
+	         error ) );
+}
+
+/* Tests reading a partition that fails
+ * Returns 1 if successful or 0 if not
+ */
+int vsmbr_test_internal_partition_read_errors(
+     void )
+{
+	uint8_t image_data[ 4 * 512 ];
+	uint8_t buffer[ 2 * 512 ];
+
+	libbfio_handle_t *file_io_handle = NULL;
+	libcerror_error_t *error         = NULL;
+	libvsmbr_partition_t *partition  = NULL;
+	libvsmbr_volume_t *volume        = NULL;
+	void *memset_result              = NULL;
+	ssize_t read_count               = 0;
+	int result                       = 0;
+	int segment_index                = 0;
+
+#if defined( HAVE_VSMBR_TEST_MEMORY )
+	int test_number                  = 0;
+#endif
+
+	/* Initialize test
+	 * The image data is cut off after the first 3 of the 8 sectors of the partition
+	 */
+	memset_result = memory_set(
+	                 image_data,
+	                 0,
+	                 sizeof( image_data ) );
+
+	VSMBR_TEST_ASSERT_IS_NOT_NULL(
+	 "memset_result",
+	 memset_result );
+
+	image_data[ 450 ] = 0x83;
+	image_data[ 454 ] = 1;
+	image_data[ 458 ] = 8;
+	image_data[ 510 ] = 0x55;
+	image_data[ 511 ] = 0xaa;
+
+	result = vsmbr_test_open_file_io_handle(
+	          &file_io_handle,
+	          image_data,
+	          sizeof( image_data ),
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = vsmbr_test_volume_open_source(
+	          &volume,
+	          file_io_handle,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libvsmbr_volume_get_partition_by_index(
+	          volume,
+	          0,
+	          &partition,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	/* Test reading a buffer size of 0
+	 */
+	read_count = libvsmbr_internal_partition_read_buffer_from_file_io_handle(
+	              (libvsmbr_internal_partition_t *) partition,
+	              file_io_handle,
+	              buffer,
+	              0,
+	              &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_SSIZE(
+	 "read_count",
+	 read_count,
+	 (ssize_t) 0 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	/* Test with a current offset out of bounds
+	 */
+	( (libvsmbr_internal_partition_t *) partition )->current_offset = -1;
+
+	read_count = libvsmbr_internal_partition_read_buffer_from_file_io_handle(
+	              (libvsmbr_internal_partition_t *) partition,
+	              file_io_handle,
+	              buffer,
+	              512,
+	              &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_SSIZE(
+	 "read_count",
+	 read_count,
+	 (ssize_t) -1 );
+
+	VSMBR_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Test reading a sector that is not in the image data
+	 */
+	( (libvsmbr_internal_partition_t *) partition )->current_offset = 3 * 512;
+
+	read_count = libvsmbr_internal_partition_read_buffer_from_file_io_handle(
+	              (libvsmbr_internal_partition_t *) partition,
+	              file_io_handle,
+	              buffer,
+	              512,
+	              &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_SSIZE(
+	 "read_count",
+	 read_count,
+	 (ssize_t) -1 );
+
+	VSMBR_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT64(
+	 "current_offset",
+	 ( (libvsmbr_internal_partition_t *) partition )->current_offset,
+	 (int64_t) 3 * 512 );
+
+#if defined( HAVE_VSMBR_TEST_MEMORY )
+
+	/* Test with memcpy failing, the first sector is cached by the first read
+	 */
+	( (libvsmbr_internal_partition_t *) partition )->current_offset = 0;
+
+	read_count = libvsmbr_internal_partition_read_buffer_from_file_io_handle(
+	              (libvsmbr_internal_partition_t *) partition,
+	              file_io_handle,
+	              buffer,
+	              512,
+	              &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_SSIZE(
+	 "read_count",
+	 read_count,
+	 (ssize_t) 512 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	( (libvsmbr_internal_partition_t *) partition )->current_offset = 0;
+
+	for( test_number = 0;
+	     test_number < 8;
+	     test_number++ )
+	{
+		vsmbr_test_memcpy_attempts_before_fail = test_number;
+
+		read_count = libvsmbr_internal_partition_read_buffer_from_file_io_handle(
+		              (libvsmbr_internal_partition_t *) partition,
+		              file_io_handle,
+		              buffer,
+		              512,
+		              &error );
+
+		if( vsmbr_test_memcpy_attempts_before_fail != -1 )
+		{
+			vsmbr_test_memcpy_attempts_before_fail = -1;
+
+			break;
+		}
+		VSMBR_TEST_ASSERT_EQUAL_SSIZE(
+		 "read_count",
+		 read_count,
+		 (ssize_t) -1 );
+
+		VSMBR_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	/* The function succeeds when no memory function fails
+	 */
+	VSMBR_TEST_ASSERT_EQUAL_SSIZE(
+	 "read_count",
+	 read_count,
+	 (ssize_t) 512 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+#endif /* defined( HAVE_VSMBR_TEST_MEMORY ) */
+
+	/* Test with a sectors vector that has no sector data for an element
+	 */
+	result = libfdata_vector_free(
+	          &( ( (libvsmbr_internal_partition_t *) partition )->sectors_vector ),
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfdata_vector_initialize(
+	          &( ( (libvsmbr_internal_partition_t *) partition )->sectors_vector ),
+	          512,
+	          NULL,
+	          NULL,
+	          NULL,
+	          &vsmbr_test_partition_read_element_data_without_value,
+	          NULL,
+	          LIBFDATA_DATA_HANDLE_FLAG_NON_MANAGED,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfdata_vector_append_segment(
+	          ( (libvsmbr_internal_partition_t *) partition )->sectors_vector,
+	          &segment_index,
+	          0,
+	          0,
+	          8 * 512,
+	          0,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	( (libvsmbr_internal_partition_t *) partition )->current_offset = 4 * 512;
+
+	read_count = libvsmbr_internal_partition_read_buffer_from_file_io_handle(
+	              (libvsmbr_internal_partition_t *) partition,
+	              file_io_handle,
+	              buffer,
+	              512,
+	              &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_SSIZE(
+	 "read_count",
+	 read_count,
+	 (ssize_t) -1 );
+
+	VSMBR_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Clean up
+	 */
+	result = libvsmbr_partition_free(
+	          &partition,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = vsmbr_test_volume_close_source(
+	          &volume,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = vsmbr_test_close_file_io_handle(
+	          &file_io_handle,
+	          &error );
+
+	VSMBR_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	VSMBR_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	return( 1 );
+
+on_error:
+#if defined( HAVE_VSMBR_TEST_MEMORY )
+	vsmbr_test_memcpy_attempts_before_fail = -1;
+
+#endif
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( partition != NULL )
+	{
+		libvsmbr_partition_free(
+		 &partition,
+		 NULL );
+	}
+	if( volume != NULL )
+	{
+		libvsmbr_volume_free(
+		 &volume,
+		 NULL );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#endif /* defined( __GNUC__ ) && !defined( LIBVSMBR_DLL_IMPORT ) */
+
 /* The main program
  */
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER )
@@ -2913,6 +3321,14 @@ int main(
 	VSMBR_TEST_RUN(
 	 "libvsmbr_partition_free",
 	 vsmbr_test_partition_free );
+
+#endif /* defined( __GNUC__ ) && !defined( LIBVSMBR_DLL_IMPORT ) */
+
+#if defined( __GNUC__ ) && !defined( LIBVSMBR_DLL_IMPORT )
+
+	VSMBR_TEST_RUN(
+	 "libvsmbr_internal_partition_read_errors",
+	 vsmbr_test_internal_partition_read_errors );
 
 #endif /* defined( __GNUC__ ) && !defined( LIBVSMBR_DLL_IMPORT ) */
 
